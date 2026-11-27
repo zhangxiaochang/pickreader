@@ -1,8 +1,7 @@
-import 'package:modu_reader/page/settings_page/private_library_page.dart';
+import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:modu_reader/dao/book.dart';
@@ -30,7 +29,6 @@ import 'package:modu_reader/widgets/common/tag_chip.dart';
 import 'package:modu_reader/widgets/highlight_digit.dart';
 import 'package:modu_reader/widgets/hint/hint_banner.dart';
 import 'package:modu_reader/widgets/book_review/book_review_card.dart';
-import 'package:modu_reader/widgets/weread/weread_book_card.dart';
 import 'package:modu_reader/widgets/book_detail_typography.dart';
 import 'package:modu_reader/widgets/reading_round/reading_rounds_card.dart';
 import 'package:file_picker/file_picker.dart';
@@ -75,52 +73,6 @@ class _BookDetailState extends ConsumerState<BookDetail> {
     _book.lastReadPosition = updated.lastReadPosition;
     setState(() {});
     ref.read(bookListProvider.notifier).refresh();
-  }
-
-  Future<void> _adoptWereadMetadata(
-      {String? description, Uint8List? cover}) async {
-    String? coverPath;
-    File? created;
-    if (cover != null) {
-      // Persist a real PNG rather than relying on a remote filename or format.
-      final codec = await instantiateImageCodec(cover);
-      try {
-        final frame = await codec.getNextFrame();
-        try {
-          final png = await frame.image.toByteData(format: ImageByteFormat.png);
-          if (png == null) throw StateError('Invalid cover');
-          coverPath =
-              'cover/weread-${_book.id}-${DateTime.now().microsecondsSinceEpoch}.png';
-          created = File(getBasePath(coverPath));
-          await created.parent.create(recursive: true);
-          await created.writeAsBytes(png.buffer.asUint8List(), flush: true);
-        } finally {
-          frame.image.dispose();
-        }
-      } finally {
-        codec.dispose();
-      }
-    }
-    try {
-      await bookDao.updateExternalMetadata(_book.id,
-          coverPath: coverPath, description: description);
-    } catch (_) {
-      if (created != null && await created.exists()) await created.delete();
-      rethrow;
-    }
-    if (!mounted) return;
-    setState(() {
-      if (coverPath != null) {
-        _book.coverPath = coverPath;
-        widget.book.coverPath = coverPath;
-      }
-      if (description != null) {
-        _book.description = description;
-        widget.book.description = description;
-      }
-    });
-    ref.read(bookListProvider.notifier).refresh();
-    Sync().syncData(SyncDirection.upload, ref, trigger: SyncTrigger.auto);
   }
 
   @override
@@ -894,9 +846,6 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                                       bookId: _book.id,
                                       bookTitle: _book.title,
                                     ),
-                                    WereadBookCard(
-                                        book: _book,
-                                        onAdopt: _adoptWereadMetadata),
                                   ],
                                 ),
                               ),
@@ -927,8 +876,6 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                                 bookId: _book.id,
                                 bookTitle: _book.title,
                               ),
-                              WereadBookCard(
-                                  book: _book, onAdopt: _adoptWereadMetadata),
                               const SizedBox(height: 15),
                               buildMoreDetail(),
                             ],

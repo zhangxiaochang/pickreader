@@ -3,11 +3,8 @@ import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/selection_toolbar.dart';
-import 'package:modu_reader/page/settings_page/selection_search.dart';
-import 'package:modu_reader/page/settings_page/settings_page.dart';
 import 'package:modu_reader/page/settings_page/translate.dart';
 import 'package:modu_reader/page/settings_page/narrate.dart';
-import 'package:modu_reader/page/settings_page/dictionaries.dart';
 import 'package:modu_reader/widgets/context_menu/selection_toolbar_labels.dart';
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:flutter/material.dart';
@@ -270,16 +267,6 @@ class _SelectionToolbarSettingsState extends State<SelectionToolbarSettings> {
       child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: child));
 
-  void _openLookupSettings(String title, Widget page) {
-    Navigator.of(context).push(MotionCupertinoPageRoute<void>(
-      builder: (context) => SettingsPageBody(
-        title: title,
-        isMobile: true,
-        sections: Material(type: MaterialType.transparency, child: page),
-      ),
-    ));
-  }
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: Prefs(),
@@ -320,43 +307,6 @@ class _SelectionToolbarSettingsState extends State<SelectionToolbarSettings> {
                                   ? null
                                   : (value) =>
                                       _save(config.copyWith(enabled: value))),
-                          ListTile(
-                              key: const ValueKey('selection-search-settings'),
-                              textColor:
-                                  Theme.of(context).colorScheme.onSurface,
-                              iconColor: Theme.of(context).colorScheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.travel_explore),
-                              title: Text(ModuStrings.text(
-                                  context, '选词搜索', 'Selection search')),
-                              subtitle: Text(ModuStrings.text(
-                                  context,
-                                  '内置浏览器 · 自定义搜索引擎',
-                                  'In-app browser · Custom search engines')),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _openLookupSettings(
-                                  ModuStrings.text(
-                                      context, '选词搜索', 'Selection search'),
-                                  const SelectionSearchSettings())),
-                          ListTile(
-                              key: const ValueKey(
-                                  'selection-dictionary-settings'),
-                              textColor:
-                                  Theme.of(context).colorScheme.onSurface,
-                              iconColor: Theme.of(context).colorScheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.menu_book_outlined),
-                              title: Text(ModuStrings.text(
-                                  context, '自定义字典', 'Custom dictionaries')),
-                              subtitle: Text(ModuStrings.text(
-                                  context,
-                                  '本地导入 · 查询来源 · 离线选词查询',
-                                  'Local import · Query sources · Offline lookup')),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _openLookupSettings(
-                                  ModuStrings.text(
-                                      context, '自定义字典', 'Custom dictionaries'),
-                                  const DictionarySettings())),
                           ListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(ModuStrings.text(context, '直接显示的按钮数量',
@@ -510,9 +460,7 @@ class _ToolbarItemEditorState extends State<_ToolbarItemEditor> {
 
   Future<void> _featureSettings() async {
     final page = switch (widget.item?.action) {
-      'search' => const SelectionSearchSettings(),
       'translate' => const TranslateSetting(),
-      'dictionary' => const DictionarySettings(),
       'narrate' => const NarrateSettings(),
       _ => null,
     };
@@ -721,7 +669,7 @@ class _ToolbarItemEditorState extends State<_ToolbarItemEditor> {
                               labelText: ModuStrings.text(context, '颜色列表（逗号分隔）',
                                   'Colours (comma separated)'))),
                     ],
-                    if (['search', 'translate', 'dictionary', 'narrate']
+                    if (['translate', 'narrate']
                         .contains(widget.item?.action))
                       TextButton.icon(
                           icon: const Icon(Icons.settings_outlined),

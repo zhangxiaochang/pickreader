@@ -1,14 +1,12 @@
 import 'package:modu_reader/providers/private_library.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/utils/app_motion.dart';
-import 'dart:async';
 import 'dart:io';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/widgets/home_navigation_metrics.dart';
 import 'dart:math';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
-import 'package:modu_reader/dao/book.dart';
 import 'package:modu_reader/enums/sort_field.dart';
 import 'package:modu_reader/enums/sort_order.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -18,15 +16,11 @@ import 'package:modu_reader/models/tag.dart';
 import 'package:modu_reader/providers/book_list.dart';
 import 'package:modu_reader/providers/book_filters.dart';
 import 'package:modu_reader/providers/tags.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_service.dart';
 import 'package:modu_reader/page/search/search_page.dart';
 import 'package:modu_reader/utils/color/hash_color.dart';
-import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/widgets/bookshelf/book_import_picker.dart';
 import 'package:modu_reader/widgets/bookshelf/book_folder.dart';
 import 'package:modu_reader/widgets/bookshelf/book_selection_actions.dart';
-import 'package:modu_reader/widgets/bookshelf/stop_vectorization_button.dart';
 import 'package:modu_reader/widgets/bookshelf/sync_button.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/common/tag_chip.dart';
@@ -57,39 +51,6 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
 
   @override
   bool get wantKeepAlive => true;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_recoverAutomaticVectorizationQueue());
-  }
-
-  Future<void> _recoverAutomaticVectorizationQueue() async {
-    final prefs = Prefs();
-    if (!prefs.vectorModelEnabled || !prefs.autoVectorizeOnImport) return;
-
-    try {
-      final books = await bookDao.selectNotDeleteBooks();
-      final indexService = BookKnowledgeIndexService();
-      final added = await enqueueMissingBooksForAutomaticIndexing(
-        books: books,
-        vectorModelEnabled: prefs.vectorModelEnabled,
-        autoVectorizeOnImport: prefs.autoVectorizeOnImport,
-        hasIndex: indexService.hasIndex,
-        isBookAvailable: (book) => File(book.fileFullPath).existsSync(),
-        shouldContinue: () =>
-            mounted && prefs.vectorModelEnabled && prefs.autoVectorizeOnImport,
-      );
-      if (added > 0) {
-        AnxLog.info('Recovered $added books into the vectorization queue');
-      }
-    } catch (error, stackTrace) {
-      AnxLog.warning(
-        'Failed to recover automatic vectorization queue: '
-        '$error\n$stackTrace',
-      );
-    }
-  }
 
   @override
   void dispose() {
@@ -469,7 +430,6 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
               onCompleted: exitSelectionMode,
             ),
           ),
-        const _KnowledgeQueueBanner(),
         Expanded(
           child: DropTarget(
             onDragDone: (detail) async {
@@ -747,69 +707,3 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-class _KnowledgeQueueBanner extends StatelessWidget {
-  const _KnowledgeQueueBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: bookKnowledgeIndexQueue,
-      builder: (context, _) {
-        final active = bookKnowledgeIndexQueue.activeItems;
-        if (active.isEmpty) return const SizedBox.shrink();
-        final current = bookKnowledgeIndexQueue.current ?? active.first;
-        final queued = bookKnowledgeIndexQueue.queuedCount;
-        final statusLabel = switch (current.status) {
-          BookKnowledgeQueueStatus.queued => '等待开始',
-          BookKnowledgeQueueStatus.extracting => '读取章节',
-          BookKnowledgeQueueStatus.preparing => '整理章节',
-          BookKnowledgeQueueStatus.vectorizing =>
-            '生成向量 ${((current.progress ?? 0) * 100).round()}%',
-          BookKnowledgeQueueStatus.cancelling => '正在取消',
-          _ => '后台处理',
-        };
-
-        return Container(
-          margin: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.hub_outlined, size: 19),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '后台向量化：${current.book.title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                        queued > 0
-                            ? '$statusLabel · 排队 $queued 本'
-                            : statusLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 5),
-                    EinkStaticIndicator(
-                        child:
-                            LinearProgressIndicator(value: current.progress)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              const StopVectorizationButton(compact: true),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}

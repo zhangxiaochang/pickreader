@@ -4,8 +4,6 @@ import 'package:modu_reader/models/text_color.dart';
 import 'package:modu_reader/models/translation_text_style.dart';
 import 'package:modu_reader/models/tts_buffer_settings.dart';
 import 'package:modu_reader/service/sync/s3_config.dart';
-import 'package:modu_reader/service/ai/reading_skill_layout.dart';
-import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/models/chapter_split_rule.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
@@ -138,14 +136,7 @@ void validateSettingsValue(String key, dynamic value,
     }
   }
   if (key == 'aiProviders') {
-    final ids = <String>{};
-    for (final entry in array()) {
-      final provider =
-          AiProvider.fromJson(Map<String, dynamic>.from(entry as Map));
-      if (provider.id.isEmpty || !ids.add(provider.id)) {
-        throw const FormatException('Duplicate provider');
-      }
-    }
+    array();
   }
   if (key == 'userPrompts') {
     for (final entry in array()) {
@@ -185,7 +176,7 @@ void validateSettingsValue(String key, dynamic value,
     final order = List<String>.from(value as List);
     if (order.length > 512 ||
         order.toSet().length != order.length ||
-        order.any((id) => !isReadingSkillOrderId(id))) {
+        order.any((id) => id.isEmpty)) {
       throw const FormatException('Invalid reading skill order');
     }
   }
@@ -216,25 +207,6 @@ void validateSettingsValue(String key, dynamic value,
   if (key == 's3Info') S3Config(object());
   if (key.startsWith('translateServiceConfig_')) {
     object();
-  }
-  if (key == 'remoteLibraryViewOptions') {
-    final data = object();
-    if (!['name', 'createdAt', 'modifiedAt', 'size'].contains(data['sort']) ||
-        data['ascending'] is! bool ||
-        ![
-          'all',
-          'books',
-          'epub',
-          'pdf',
-          'txt',
-          'mobi',
-          'azw3',
-          'fb2',
-          'md',
-          'umd'
-        ].contains(data['filter'])) {
-      throw const FormatException('Invalid library view');
-    }
   }
   if (key == 'pluginState') {
     PluginState.parseStrict(decoded());

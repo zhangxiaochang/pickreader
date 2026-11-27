@@ -22,7 +22,6 @@ import 'package:modu_reader/models/narration_position.dart';
 import 'package:modu_reader/service/eink_refresh.dart';
 import 'package:modu_reader/widgets/reading_page/reading_info_line.dart';
 import 'package:modu_reader/widgets/reading_page/vertical_page_chrome.dart';
-import 'package:modu_reader/service/translate/ai.dart';
 import 'package:modu_reader/service/translate/classical_translation.dart';
 import 'package:modu_reader/models/translation_text_style.dart';
 import 'package:modu_reader/service/translate/reader_translation_modes.dart';
@@ -2604,9 +2603,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           return await _translationSession.translate(
               generation,
               (runner) => switch (provider) {
-                    AiTranslateProvider provider => provider.translateStream(
-                        text, from, to,
-                        isFullText: true, requestRunner: runner),
                     MicrosoftFreeTranslateProvider provider =>
                       provider.translateStream(text, from, to,
                           isFullText: true,

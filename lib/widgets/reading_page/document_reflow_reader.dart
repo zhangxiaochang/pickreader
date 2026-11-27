@@ -15,7 +15,6 @@ import 'package:modu_reader/enums/translation_mode.dart';
 import 'package:modu_reader/service/translate/document_page_translation.dart';
 import 'package:modu_reader/service/translate/full_text_translation_identity.dart';
 import 'package:modu_reader/service/translate/index.dart';
-import 'package:modu_reader/service/translate/ai.dart';
 import 'package:modu_reader/service/translate/classical_translation.dart';
 import 'package:modu_reader/models/translation_text_style.dart';
 import 'package:modu_reader/service/translate/reader_translation_modes.dart';
@@ -656,9 +655,6 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
                 }
                 final cancelled = runner.whenCancelled;
                 return switch (translator) {
-                  AiTranslateProvider provider => provider.translateStream(
-                      text, from, to,
-                      isFullText: true, requestRunner: runner),
                   MicrosoftFreeTranslateProvider provider =>
                     provider.translateStream(text, from, to,
                         isFullText: true, whenCancelled: cancelled),

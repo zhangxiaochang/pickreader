@@ -4,7 +4,6 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/app_language.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
-import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/widgets/common/anx_segmented_button.dart';
 import 'package:modu_reader/widgets/settings/settings_title.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +11,6 @@ import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
 import 'package:modu_reader/enums/bookshelf_folder_style.dart';
 import 'package:modu_reader/page/settings_page/theme_colors.dart';
-import 'package:modu_reader/page/settings_page/weread_settings.dart';
 
 const List<Map<String, String>> languageOptions = [
   {'system': 'System'},
@@ -373,36 +371,8 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
               // ),
             ]),
         SettingsSection(
-          title: Text(ModuStrings.text(context, '书籍资料', 'Book information')),
-          tiles: [
-            SettingsTile.navigation(
-              leading: const Icon(Icons.link),
-              title: Text(
-                  ModuStrings.text(context, '关联微信读书', 'WeRead connection')),
-              description: Text(ModuStrings.text(context, '开关、API Key 与书籍资料来源',
-                  'Connection, API Key and external book information')),
-              onPressed: (context) => Navigator.of(context).push(
-                  MaterialPageRoute(
-                      builder: (_) => const WereadSettingsPage())),
-            ),
-          ],
-        ),
-        SettingsSection(
           title: Text(L10n.of(context).settingsAppearanceBottomNavigatorShow),
           tiles: [
-            SettingsTile.switchTile(
-              title: Text(switch (localeKey) {
-                'zh-CN' => '远程',
-                'zh-TW' || 'zh-LZH' => '遠程',
-                _ => ModuStrings.text(context, '远程', 'Remote'),
-              }),
-              initialValue: Prefs().bottomNavigatorShowRemote,
-              onToggle: (bool value) {
-                setState(() {
-                  Prefs().bottomNavigatorShowRemote = value;
-                });
-              },
-            ),
             SettingsTile.switchTile(
               title: Text(switch (localeKey) {
                 'zh-CN' => '历史',
@@ -416,16 +386,6 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 });
               },
             ),
-            if (EnvVar.enableAIFeature)
-              SettingsTile.switchTile(
-                title: Text(L10n.of(context).navBarAI),
-                initialValue: Prefs().bottomNavigatorShowAI,
-                onToggle: (bool value) {
-                  setState(() {
-                    Prefs().bottomNavigatorShowAI = value;
-                  });
-                },
-              ),
             SettingsTile.switchTile(
               title: Text(L10n.of(context).navBarNotes),
               initialValue: Prefs().bottomNavigatorShowNote,

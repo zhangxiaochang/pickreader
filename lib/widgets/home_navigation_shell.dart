@@ -3,13 +3,9 @@ import 'dart:ui';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/app_language.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
-import 'package:modu_reader/l10n/modu_strings.dart';
-import 'package:modu_reader/page/home_page/ai_page.dart';
 import 'package:modu_reader/utils/app_motion.dart';
-import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/home_navigation_metrics.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_floating_bottom_bar/flutter_floating_bottom_bar.dart';
 import 'package:icons_plus/icons_plus.dart';
@@ -36,7 +32,6 @@ class HomeNavigationDestination {
   final String label;
 
   static const String bookshelf = 'bookshelf';
-  static const String remoteLibrary = 'remoteLibrary';
   static const String statistics = 'statistics';
   static const String ai = 'ai';
   static const String notes = 'notes';
@@ -109,16 +104,6 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
         EvaIcons.book_open,
         l10n.navBarBookshelf,
       ),
-      if (prefs.bottomNavigatorShowRemote)
-        HomeNavigationDestination(
-          HomeNavigationDestination.remoteLibrary,
-          Icons.cloud_download_outlined,
-          switch (localeKey) {
-            'zh-CN' => '远程',
-            'zh-TW' || 'zh-LZH' => '遠程',
-            _ => ModuStrings.text(context, '远程书库', 'Remote library'),
-          },
-        ),
       if (prefs.bottomNavigatorShowStatistics)
         HomeNavigationDestination(
           HomeNavigationDestination.statistics,
@@ -128,12 +113,6 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
             'zh-TW' || 'zh-LZH' => '歷史',
             _ => l10n.navBarStatistics,
           },
-        ),
-      if (prefs.bottomNavigatorShowAI && EnvVar.enableAIFeature)
-        HomeNavigationDestination(
-          HomeNavigationDestination.ai,
-          Icons.auto_awesome,
-          l10n.navBarAI,
         ),
       if (prefs.bottomNavigatorShowNote)
         HomeNavigationDestination(
@@ -151,16 +130,6 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
 
   void _selectDestination(
       HomeNavigationDestination destination, bool fromRail) {
-    if (destination.identifier == HomeNavigationDestination.ai && !fromRail) {
-      showCupertinoSheet(
-        context: context,
-        scrollableBuilder: (BuildContext context, ScrollController controller) {
-          Widget widgetBuilder(BuildContext context) => const AiPage();
-          return widgetBuilder(context);
-        },
-      );
-      return;
-    }
     setState(() {
       _currentTab = destination.identifier;
     });

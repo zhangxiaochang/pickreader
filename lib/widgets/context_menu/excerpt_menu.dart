@@ -11,7 +11,6 @@ import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
 import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/service/tts/tts_handler.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
-import 'package:modu_reader/service/plugins/plugin_prompt_template.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
 import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/utils/toast/common.dart';
@@ -20,14 +19,12 @@ import 'package:modu_reader/widgets/common/axis_flex.dart';
 import 'package:modu_reader/widgets/context_menu/annotation_color_palette.dart';
 import 'package:modu_reader/widgets/context_menu/selection_action_toolbar.dart';
 import 'package:modu_reader/widgets/context_menu/selection_toolbar_labels.dart';
-import 'package:modu_reader/widgets/dictionary/dictionary_lookup.dart';
 import 'package:modu_reader/widgets/dictionary/unified_query.dart';
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:modu_reader/widgets/plugins/plugin_script_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
-import 'package:modu_reader/widgets/reading_page/selection_search_browser.dart';
 
 class ExcerptMenu extends StatefulWidget {
   final Rect? selectionRect;
@@ -451,27 +448,8 @@ class ExcerptMenuState extends State<ExcerptMenu> {
         AnxToast.show(message);
         if (mounted) widget.onClose();
         break;
-      case 'search':
-        widget.onClose();
-        if (reader != null) {
-          await reader.showSelectionSearch(text);
-        } else if (popupContext.mounted) {
-          await showSelectionSearchBrowser(popupContext, text: text);
-        }
-        break;
       case 'translate':
         widget.toggleTranslationMenu();
-        break;
-      case 'dictionary':
-        widget.onClose();
-        if (reader != null) {
-          await reader.showSelectionDictionary(text);
-        } else if (popupContext.mounted) {
-          await showReaderPopup(popupContext,
-              dimContent: true,
-              allowWindowAdjustment: true,
-              builder: (_) => DictionaryLookup(word: text));
-        }
         break;
       case 'narrate':
         if (!_canNarrate) return;
@@ -520,29 +498,6 @@ class ExcerptMenuState extends State<ExcerptMenu> {
         break;
       case 'ai':
       case 'aiCommand':
-        final template = item.prompt.isEmpty
-            ? item.prompt
-            : PluginPromptTemplate.renderForId(item.id, item.prompt);
-        final prompt = template.isEmpty
-            ? text
-            : item.copyWith(prompt: template).promptForSelection(text,
-                locale: Localizations.localeOf(context));
-        widget.onClose();
-        await reader?.showAiChat(
-          draftScreen: 'selection.${item.id}',
-          selectionRect: widget.selectionRect,
-          content: prompt,
-          sourceText: text,
-          sourceContext: item.scope == SelectionAiScope.context
-              ? widget.contextText
-              : null,
-          selectionRequest: true,
-          webSearch: item.webSearch,
-          skillId: item.skillId,
-          sendImmediate: item.prompt.isNotEmpty,
-          newConversation: true,
-          forcePopup: true,
-        );
         break;
       case 'share':
         final player = epubPlayerKey.currentState;

@@ -8,7 +8,6 @@ import 'package:modu_reader/enums/sync_trigger.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/page/home_page/bookshelf_page.dart';
 import 'package:modu_reader/page/home_page/notes_page.dart';
-import 'package:modu_reader/page/home_page/remote_library_page.dart';
 import 'package:modu_reader/page/home_page/settings_page.dart';
 import 'package:modu_reader/page/home_page/statistics_page.dart';
 import 'package:modu_reader/providers/sync.dart';
@@ -23,7 +22,6 @@ import 'package:modu_reader/utils/load_default_font.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:modu_reader/utils/toast/common.dart';
-import 'package:modu_reader/widgets/ai/ai_chat_stream.dart';
 import 'package:modu_reader/widgets/home_navigation_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -153,10 +151,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Widget _buildPage(String identifier, ScrollController? controller) {
     return switch (identifier) {
-      HomeNavigationDestination.remoteLibrary => const RemoteLibraryPage(),
       HomeNavigationDestination.statistics =>
         StatisticPage(controller: controller),
-      HomeNavigationDestination.ai => AiChatStream(),
       HomeNavigationDestination.notes => NotesPage(controller: controller),
       HomeNavigationDestination.settings =>
         SettingsPage(controller: controller),

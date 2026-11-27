@@ -1,5 +1,4 @@
 import 'package:modu_reader/service/registry/host_registry.dart';
-import 'package:modu_reader/service/translate/ai.dart';
 import 'package:modu_reader/service/translate/deepl.dart';
 import 'package:modu_reader/service/translate/google_api.dart';
 import 'package:modu_reader/service/translate/index.dart';
@@ -7,7 +6,6 @@ import 'package:modu_reader/service/translate/microsoft_api.dart';
 import 'package:modu_reader/service/translate/microsoft_free.dart';
 import 'package:modu_reader/service/translate/official_api.dart';
 import 'package:modu_reader/service/translate/web_view.dart';
-import 'package:modu_reader/utils/env_var.dart';
 
 /// One translation provider.
 ///
@@ -47,8 +45,7 @@ class TranslateProviderEntry implements RegistryEntry {
   /// Shown in the compact reader/selection picker rather than only in settings.
   final bool readAnyPicker;
 
-  /// Extra gate for entries that depend on a build flag (AI translation).
-  bool get isAvailable => !(id == 'ai') || EnvVar.enableAIFeature;
+  bool get isAvailable => id != 'ai';
 }
 
 /// The built-in translation table.
@@ -102,7 +99,6 @@ class TranslateRegistry {
     'microsoftFree',
     'baiduApi',
     'microsoftApi',
-    'ai',
     'deepl',
   ];
 
@@ -171,11 +167,6 @@ class TranslateRegistry {
       id: 'deepl',
       readAnyPicker: true,
       builder: DeepLTranslateProvider.new,
-    ),
-    TranslateProviderEntry(
-      id: 'ai',
-      readAnyPicker: true,
-      builder: AiTranslateProvider.new,
     ),
     TranslateProviderEntry(
       id: 'baiduApi',

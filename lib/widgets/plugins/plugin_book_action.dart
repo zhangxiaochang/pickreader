@@ -67,8 +67,7 @@ Future<bool> runPluginBookAction(BuildContext context,
           pluginId: item.pluginId,
           isCurrent: available,
           book: book,
-          library: library,
-          readBook: readBook);
+          library: library);
       try {
         await bridge.call('privateLibrary.setPrivate', {
           'bookIds': [book.id],

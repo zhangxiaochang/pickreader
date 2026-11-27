@@ -1,7 +1,13 @@
 import 'dart:io';
 
 import 'package:modu_reader/models/plugin_network.dart';
-import 'package:modu_reader/service/dictionary/local_dictionary.dart';
+
+class DictionaryFailure implements Exception {
+  const DictionaryFailure(this.code);
+  final String code;
+  @override
+  String toString() => 'DictionaryFailure($code)';
+}
 
 /// Result of validating a plugin request before anything is sent.
 class PluginGuardResult {

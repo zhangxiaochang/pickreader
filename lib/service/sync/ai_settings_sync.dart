@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/database.dart';
-import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -13,9 +12,6 @@ const String _aiSettingsRecordId = 'ai-service-settings-v1';
 const int _aiSettingsPayloadVersion = 1;
 
 const Set<String> _aiSettingsPreferenceKeys = {
-  // WeRead credentials share the existing explicitly enabled encrypted channel.
-  'wereadApiKey',
-  // AI chat providers and model parameters.
   'aiProviders',
   'selectedAiService',
   'aiTemperature',
@@ -93,9 +89,7 @@ Future<void> applyAiSettingsFromSync(
         }.contains(key));
   for (final entry in values.entries) {
     if (!isAiSettingsSyncPreference(entry.key) ||
-        !_isSupportedPreferenceValue(entry.value) ||
-        (entry.key == 'wereadApiKey' &&
-            (entry.value is! String || (entry.value as String).length > 512))) {
+        !_isSupportedPreferenceValue(entry.value)) {
       throw const FormatException('同步数据库中的 AI 设置格式无效');
     }
   }
@@ -106,7 +100,6 @@ Future<void> applyAiSettingsFromSync(
     // Older devices/snapshots do not know this key. Absence must not erase it;
     // an explicit empty string still propagates the user's clear operation.
     if (const {
-          'wereadApiKey',
           'classicalTranslationEngine',
           'classicalTranslationAiService'
         }.contains(key) &&
@@ -410,32 +403,16 @@ class AiSettingsSyncService {
 
 /// Same opt-in switch/password/cipher as API-key sync, but a separate record.
 /// Older clients and a fresh device's empty AI settings cannot erase this data.
-class RemoteLibrarySettingsSyncService extends AiSettingsSyncService {
-  RemoteLibrarySettingsSyncService(
-      {super.databaseProvider, super.preferences, super.cipher});
+class RemoteLibrarySettingsSyncService {
+  Future<bool> prepareLocalDatabase(
+          {required bool enabled,
+          required String? password,
+          bool force = false}) async =>
+      false;
 
-  @override
-  String get recordId => 'remote-library-settings-v1';
-  @override
-  bool get hasLocalSettings =>
-      _preferences.containsKey(LibraryConnectionStore.key);
-  @override
-  Map<String, Object?> collectPreferences() {
-    final raw = _preferences.getString(LibraryConnectionStore.key)!;
-    LibraryConnectionStore.decode(raw);
-    return {LibraryConnectionStore.key: raw};
-  }
-
-  @override
-  Future<void> applyPreferences(Map<String, Object?> values) async {
-    final raw = values[LibraryConnectionStore.key];
-    if (values.length != 1 || raw is! String) {
-      throw const FormatException('Invalid encrypted library settings');
-    }
-    LibraryConnectionStore.decode(raw);
-    final ok = await _preferences.setString(LibraryConnectionStore.key, raw);
-    if (!ok) throw StateError('Cannot restore library connection');
-  }
+  Future<bool> restoreFromDownloadedDatabase(
+          {required bool enabled, required String? password}) async =>
+      false;
 }
 
 class AiSyncPasswordMissingException implements Exception {

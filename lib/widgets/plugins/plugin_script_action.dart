@@ -112,7 +112,6 @@ Future<void> runPluginAction(BuildContext context,
         pluginId: pluginId,
         isCurrent: current,
         book: book,
-        pickBooks: pickPrivateBooks,
         library: privacy);
     messenger?.showSnackBar(SnackBar(
       content: Text(t('正在运行插件…', 'Running plugin…')),

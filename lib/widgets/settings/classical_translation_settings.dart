@@ -1,6 +1,5 @@
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
-import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/service/translate/classical_translation.dart';
 import 'package:flutter/material.dart';
 import 'translation_api_settings.dart';
@@ -60,21 +59,10 @@ class _ClassicalTranslationSettingsState
   @override
   Widget build(BuildContext context) {
     final prefs = Prefs();
-    final models = <AiProvider>[];
-    for (final raw in prefs.getAiProviders()) {
-      try {
-        final model =
-            AiProvider.fromJson(Map<String, dynamic>.from(raw as Map));
-        if (model.enabled &&
-            model.hasValidKey &&
-            model.model.trim().isNotEmpty) {
-          models.add(model);
-        }
-      } catch (_) {
-        /* Malformed legacy providers are repaired in AI settings. */
-      }
+    var engine = prefs.classicalTranslationEngine;
+    if (engine == ClassicalTranslationEngine.ai) {
+      engine = ClassicalTranslationEngine.microsoft;
     }
-    final engine = prefs.classicalTranslationEngine;
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -101,7 +89,6 @@ class _ClassicalTranslationSettingsState
               icon: Icons.translate_outlined,
               title: label('翻译引擎', 'Translation engine'),
               options: {
-                ClassicalTranslationEngine.ai: 'AI',
                 ClassicalTranslationEngine.baidu:
                     label('百度翻译', 'Baidu Translate'),
                 ClassicalTranslationEngine.microsoft: 'Microsoft Translator',
@@ -110,27 +97,7 @@ class _ClassicalTranslationSettingsState
                 prefs.classicalTranslationEngine = value;
                 changed();
               }),
-          if (engine == ClassicalTranslationEngine.ai) ...[
-            choice<String>(
-                key: ValueKey(
-                    'classical-model-${prefs.classicalTranslationAiService}'),
-                value: models
-                        .any((m) => m.id == prefs.classicalTranslationAiService)
-                    ? prefs.classicalTranslationAiService
-                    : null,
-                icon: Icons.smart_toy_outlined,
-                title: label('AI 模型', 'AI model'),
-                hint:
-                    label('请先在 AI 设置中配置模型', 'Configure a model in AI settings'),
-                options: {
-                  for (final m in models) m.id: '${m.title} · ${m.model}'
-                },
-                onChanged: (value) {
-                  prefs.classicalTranslationAiService = value;
-                  changed();
-                }),
-          ],
-          if (widget.showCredentials && engine != ClassicalTranslationEngine.ai)
+          if (widget.showCredentials)
             TranslationApiSettings(
                 key: ValueKey(engine),
                 engine: engine,
@@ -139,8 +106,7 @@ class _ClassicalTranslationSettingsState
             TextButton.icon(
                 onPressed: widget.onConfigure,
                 icon: const Icon(Icons.settings_outlined),
-                label: Text(label('配置翻译服务', 'Configure translation service'))),
-          const SizedBox(height: 8),
+                label: Text(label('配置密钥', 'Configure credentials'))),
         ]);
   }
 }

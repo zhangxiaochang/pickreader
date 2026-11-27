@@ -3,12 +3,8 @@ import 'package:modu_reader/widgets/reading_page/reader_menu_appearance.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/unified_query.dart';
-import 'package:modu_reader/widgets/ai/skill_template_draft_tile.dart';
-import 'package:modu_reader/page/settings_page/dictionaries.dart';
 import 'package:modu_reader/page/settings_page/translate.dart';
-import 'package:modu_reader/page/settings_page/selection_search.dart';
 import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
-import 'package:modu_reader/page/settings_page/ai_reading_skills.dart';
 import 'package:flutter/material.dart';
 
 class UnifiedQuerySettings extends StatefulWidget {
@@ -123,81 +119,23 @@ class _UnifiedQuerySettingsState extends State<UnifiedQuerySettings> {
               }),
           ListTile(
               title: Text(t('独立划词按钮开关', 'Standalone selection actions')),
-              subtitle: Text(t('字典、翻译、AI 知识等入口仍可单独开启。',
-                  'Dictionary, translation and AI knowledge shortcuts remain available.')),
+              subtitle: Text(t('翻译等入口仍可单独开启。',
+                  'Translation shortcuts remain available.')),
               onTap: () => showSelectionToolbarSettings(context,
                   readerAppearance: ReaderMenuAppearance.translucent(context))),
         ],
-        if (section == null ||
-            section == QuerySection.knowledge ||
-            section == QuerySection.classical ||
-            section == QuerySection.translation)
+        if (section == null || section == QuerySection.translation)
           SwitchListTile(
               title: Text(t('结合选文上下文', 'Include selection context')),
-              subtitle: Text(t('仅 AI 和翻译使用；百科和联网搜索不发送上下文。',
-                  'For AI and translation only; never sent to encyclopedia or web search.')),
+              subtitle: Text(t('仅翻译使用。', 'For translation only.')),
               value: prefs.useContext,
               onChanged: (v) {
                 setState(() => prefs.useContext = v);
                 save();
               }),
-        if (section == null ||
-            section == QuerySection.knowledge ||
-            section == QuerySection.classical) ...[
-          for (final s in [QuerySection.knowledge, QuerySection.classical])
-            if (section == null || section == s)
-              SkillTemplateDraftTile(
-                  screen: widget.draftScreen ?? 'lookup.${s.name}',
-                  legacyDefault: prefs.manualAi,
-                  title:
-                      '${t(s.zh, s.en)} · ${t('编辑后发送', 'Edit before sending')}'),
-          if (section == null || section == QuerySection.knowledge)
-            TextField(
-                controller: knowledge,
-                onChanged: (_) => save(),
-                maxLines: 3,
-                maxLength: 8000,
-                decoration: InputDecoration(
-                    labelText: t('AI 知识提示词（留空使用原模板）',
-                        'AI knowledge prompt (empty: existing template)'))),
-          if (section == null || section == QuerySection.classical)
-            TextField(
-                controller: classical,
-                onChanged: (_) => save(),
-                maxLines: 3,
-                maxLength: 8000,
-                decoration: InputDecoration(
-                    labelText: t('文言文翻译提示词（留空使用原模板）',
-                        'Classical translation prompt (empty: existing template)'))),
-        ],
-        if (section == null || section == QuerySection.encyclopedia) ...[
-          SwitchListTile(
-              title: Text(t('维基百科摘要', 'Wikipedia excerpts')),
-              value: prefs.wikipedia,
-              onChanged: (v) {
-                setState(() => prefs.wikipedia = v);
-                save();
-              }),
-          SwitchListTile(
-              title: Text(t('百度百科原站入口', 'Baidu Baike website link')),
-              value: prefs.baiduLink,
-              onChanged: (v) {
-                setState(() => prefs.baiduLink = v);
-                save();
-              }),
-        ],
-        if (section == null || section == QuerySection.dictionary)
-          destination(t('字典与查询来源', 'Dictionaries and sources'),
-              const DictionarySettings()),
         if (section == null || section == QuerySection.translation)
           destination(
               t('翻译服务设置', 'Translation settings'), const TranslateSetting()),
-        if (section == null || section == QuerySection.web)
-          destination(t('联网搜索引擎', 'Web search engines'),
-              const SelectionSearchSettings()),
-        if (section == null || section == QuerySection.book)
-          destination(t('本书 AI 阅读技能', 'Book AI reading skills'),
-              const AiReadingSkillsSettings(draftScreen: 'lookup.book')),
         if (error != null)
           Text(error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),

@@ -15,9 +15,6 @@ import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_permissions.dart';
 import 'package:modu_reader/models/tag.dart';
 import 'package:modu_reader/providers/chapter_content_bridge.dart';
-import 'package:modu_reader/service/ai/index.dart';
-import 'package:modu_reader/service/dictionary/local_dictionary.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_retriever.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/translate/index.dart';
@@ -26,10 +23,6 @@ import 'package:modu_reader/service/tts/system_tts.dart';
 import 'package:modu_reader/service/tts/system_tts_support.dart';
 import 'package:modu_reader/service/tts/tts_factory.dart';
 import 'package:modu_reader/service/tts/tts_service.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:modu_reader/utils/ai_reasoning_parser.dart';
-import 'package:modu_reader/utils/get_path/get_base_path.dart';
-import 'package:langchain_core/chat_models.dart';
 import 'package:path/path.dart' as p;
 
 /// Text the reading view exposes to one plugin invocation.
@@ -139,11 +132,9 @@ class PluginHostApi {
       case 'search.library':
         return _searchLibrary(args);
       case 'knowledge.search':
-        return _knowledgeSearch(args);
-      case 'dictionary.lookup':
-        return _dictionaryLookup(args);
       case 'ai.complete':
-        return _aiComplete(args);
+      case 'dictionary.lookup':
+        throw const PluginScriptFailure('permission');
       case 'translate.text':
         return _translate(args);
       case 'tts.speak':
@@ -551,98 +542,10 @@ class PluginHostApi {
     };
   }
 
-  Future<Object?> _knowledgeSearch(Map<String, dynamic> args) async {
-    _only(args, const {'query', 'limit'});
-    final query = _text(args, 'query', maxLength: 500).trim();
-    final limit = _int(args, 'limit', min: 1, max: 20, fallback: 5);
-    final reader = services.reader;
-    final book = reader?.book ??
-        (await bookDao.selectBooks(includeDeleted: false))
-            .where(_public)
-            .firstOrNull;
-    if (book == null || !_privacy.canRead(book)) {
-      throw const PluginScriptFailure('permission');
-    }
-    final results = await BookKnowledgeRetriever().search(book, query,
-        limit: limit, timeBudget: const Duration(seconds: 5));
-    if (reader == null ? !_public(book) : !_privacy.canRead(book)) {
-      throw const PluginScriptFailure('permission');
-    }
-    return {
-      'bookId': book.id,
-      'results': [
-        for (final result in results)
-          {'score': result.score, 'text': _excerpt(result.chunk.text, 1200)}
-      ],
-    };
-  }
-
   static String _excerpt(String value, int max) =>
       value.length > max ? value.substring(0, max) : value;
 
-  /// Turns the emissions of [aiGenerateStream] into one answer.
-  ///
-  /// That stream re-sends the **whole answer** on every event — LangchainRunner
-  /// accumulates the model's deltas before emitting — so appending the events
-  /// repeats the answer with every prefix. A plugin's "save as note" dialog once
-  /// showed "一句话结论一句话结论：“一句话结论：…" for exactly that reason.
-  ///
-  /// The last emission is therefore the answer. A reasoning model wraps it in
-  /// `<think>` before the text, which belongs to the model, not to the plugin.
-  @visibleForTesting
-  static String aiAnswerFromEmissions(Iterable<String> emissions) {
-    var envelope = '';
-    for (final emission in emissions) {
-      envelope = emission;
-    }
-    final answer = splitReasoningEnvelope(envelope).answerContent.trim();
-    return _excerpt(answer, 32000);
-  }
-
-  // ---- dictionary ----------------------------------------------------------
-
-  Future<Object?> _dictionaryLookup(Map<String, dynamic> args) async {
-    _only(args, const {'word', 'limit'});
-    final word = _text(args, 'word', maxLength: 256).trim();
-    final limit = _int(args, 'limit', min: 1, max: 20, fallback: 5);
-    final entries =
-        await LocalDictionaryStore(getBasePath('dictionaries')).lookup(word);
-    return [
-      for (final entry in entries.take(limit))
-        {
-          'word': entry.word,
-          'definition': _excerpt(entry.definition, 4000),
-          // The source dictionary name is the closest thing to a part of
-          // speech the local format carries; the plugin may render it.
-          'dictionary': entry.dictionary,
-          if (entry.attribution != null) 'attribution': entry.attribution,
-        }
-    ];
-  }
-
   // ---- AI / translate ------------------------------------------------------
-
-  Future<Object?> _aiComplete(Map<String, dynamic> args) async {
-    _only(args, const {'prompt', 'system'});
-    final prompt = _text(args, 'prompt', maxLength: 16000).trim();
-    final system = args.containsKey('system')
-        ? _text(args, 'system', maxLength: 8000).trim()
-        : null;
-    final messages = <ChatMessage>[
-      if (system != null) SystemChatMessage(content: system),
-      HumanChatMessage(content: ChatMessageContent.text(prompt)),
-    ];
-    final emissions = <String>[];
-    await for (final chunk in aiGenerateStream(messages)) {
-      emissions.add(chunk);
-      // The runtime deadline still applies; this only stops a runaway answer
-      // from eating the whole budget.
-      if (chunk.length > 32000) break;
-    }
-    final text = aiAnswerFromEmissions(emissions);
-    if (text.isEmpty) throw const PluginScriptFailure('result');
-    return {'text': text};
-  }
 
   Future<Object?> _translate(Map<String, dynamic> args) async {
     _only(args, const {'text'});

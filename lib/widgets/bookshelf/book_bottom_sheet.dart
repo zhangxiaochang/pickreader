@@ -34,15 +34,11 @@ import 'package:modu_reader/service/convert_to_epub/umd/convert_from_umd.dart';
 import 'package:modu_reader/service/book_source_format.dart';
 import 'package:modu_reader/service/book_formats.dart';
 import 'package:modu_reader/service/md5_service.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_service.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/utils/share_file.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/widgets/bookshelf/book_cover.dart';
-import 'package:modu_reader/widgets/bookshelf/book_knowledge_actions.dart';
-import 'package:modu_reader/widgets/bookshelf/book_embedding_model_dialog.dart';
-import 'package:modu_reader/service/knowledge/book_embedding_preferences.dart';
+import 'package:modu_reader/widgets/bookshelf/bookshelf_delete.dart';
 import 'package:modu_reader/widgets/icon_and_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -55,8 +51,6 @@ enum BookAction {
   details,
   scanned,
   pin,
-  vectorize,
-  vectorModel,
   share,
   replace,
   release,
@@ -275,7 +269,6 @@ class BookBottomSheet extends ConsumerWidget {
         String? newMd5 = await MD5Service.calculateFileMd5(newDestPath);
 
         // Drain the old file's worker before changing its identity.
-        await bookKnowledgeIndexQueue.cancelAndRemove(book.id);
         final replacement = book.copyWith(
           filePath: newRelativePath,
           md5: newMd5,
@@ -288,13 +281,6 @@ class BookBottomSheet extends ConsumerWidget {
         } catch (_) {
           // Display-cache failure must not interrupt a committed replacement.
         }
-        await BookKnowledgeIndexService().deleteIndex(book);
-        enqueueImportedBookForAutomaticIndexing(
-          book: replacement,
-          vectorModelEnabled: Prefs().vectorModelEnabled,
-          autoVectorizeOnImport: Prefs().autoVectorizeOnImport,
-        );
-
         // Delete old file if path is different
         if (book.fileFullPath != newDestPath) {
           final oldFile = File(getBasePath(book.filePath));
@@ -331,18 +317,12 @@ class BookBottomSheet extends ConsumerWidget {
         Scaffold.maybeOf(context)?.context ?? Navigator.of(context).context;
     final menu = AnimatedBuilder(
       animation: Listenable.merge([
-        bookKnowledgeIndexQueue,
         PluginBookActionRegistry.instance,
         PluginHost.instance,
         PrivateLibrary.instance,
       ]),
-      builder: (context, _) => FutureBuilder<bool>(
-        future: BookKnowledgeIndexService().hasIndex(book),
-        builder: (context, snapshot) {
-          final item = bookKnowledgeIndexQueue.itemFor(book.id);
-          final active = item?.status.isActive ?? false;
-          final indexed = snapshot.data == true ||
-              item?.status == BookKnowledgeQueueStatus.completed;
+      builder: (context, _) {
+          const active = false;
           final local = File(book.fileFullPath).existsSync();
           PopupMenuItem<BookAction> entry(
                   BookAction action, IconData icon, String label,
@@ -428,9 +408,6 @@ class BookBottomSheet extends ConsumerWidget {
                           'Could not save pin. Please retry.'));
                     }
                     break;
-                  case BookAction.vectorize:
-                    await queueBookForVectorization(book);
-                    break;
                   case BookAction.scanned:
                     try {
                       final store = DocumentReadingModeStore(Prefs().prefs);
@@ -459,9 +436,6 @@ class BookBottomSheet extends ConsumerWidget {
                                 'Could not save reading type. Please retry.'))));
                       }
                     }
-                    break;
-                  case BookAction.vectorModel:
-                    await showBookEmbeddingModelDialog(context, book);
                     break;
                   case BookAction.share:
                     await handleShare();
@@ -520,19 +494,6 @@ class BookBottomSheet extends ConsumerWidget {
                         Localizations.localeOf(context).toLanguageTag())),
                   ),
                 ),
-              entry(
-                  BookAction.vectorize,
-                  active
-                      ? Icons.hourglass_top_rounded
-                      : indexed
-                          ? Icons.refresh
-                          : Icons.hub_outlined,
-                  _vectorActionLabel(indexed, item, context),
-                  enabled: !active),
-              entry(BookAction.vectorModel, Icons.tune,
-                  ModuStrings.text(context, '向量化模型', 'Embedding model'),
-                  enabled: !active,
-                  subtitle: BookEmbeddingPreferences.labelFor(book)),
               const PopupMenuDivider(),
               entry(
                   BookAction.share, EvaIcons.share, L10n.of(context).shareFile,
@@ -586,8 +547,7 @@ class BookBottomSheet extends ConsumerWidget {
                   text: L10n.of(context).more,
                 ),
           );
-        },
-      ),
+      },
     );
     if (menuOnly) return menu;
     return Container(
@@ -607,24 +567,4 @@ class BookBottomSheet extends ConsumerWidget {
       ),
     );
   }
-}
-
-String _vectorActionLabel(
-    bool indexed, BookKnowledgeQueueItem? item, BuildContext context) {
-  final status = item?.status;
-  if (status == BookKnowledgeQueueStatus.queued) {
-    return ModuStrings.text(context, '排队中', 'Queued');
-  }
-  if (status == BookKnowledgeQueueStatus.cancelling) {
-    return ModuStrings.text(context, '正在取消', 'Cancelling');
-  }
-  if (status?.isActive == true) {
-    return ModuStrings.text(context, '正在向量化', 'Indexing');
-  }
-  if (status == BookKnowledgeQueueStatus.failed) {
-    return ModuStrings.text(context, '重新排队', 'Retry indexing');
-  }
-  return indexed
-      ? (ModuStrings.text(context, '重新向量化', 'Reindex'))
-      : (ModuStrings.text(context, '向量化', 'Vectorize'));
 }

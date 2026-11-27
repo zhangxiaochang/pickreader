@@ -2,7 +2,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/bookshelf/book_folder_dialog.dart';
-import 'package:modu_reader/widgets/bookshelf/book_knowledge_actions.dart';
+import 'package:modu_reader/widgets/bookshelf/bookshelf_delete.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,16 +38,6 @@ class BookSelectionActions extends ConsumerWidget {
         onPressed: books.isEmpty ? null : () => organize(false),
         icon: const Icon(Icons.drive_file_move_outline),
         label: Text(ModuStrings.text(context, '移入文件夹', 'Move to folder')),
-      ),
-      TextButton.icon(
-        onPressed: books.isEmpty
-            ? null
-            : () {
-                queueBooksForVectorization(books);
-                onCompleted();
-              },
-        icon: const Icon(Icons.hub_outlined),
-        label: Text(ModuStrings.text(context, '向量化', 'Vectorize')),
       ),
       TextButton.icon(
         style: TextButton.styleFrom(foregroundColor: Colors.red),

@@ -21,7 +21,6 @@ import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/providers/book_notes.dart';
 import 'package:modu_reader/providers/bookmark.dart';
 import 'package:modu_reader/providers/sync_database_revision.dart';
-import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/providers/sync_status.dart';
 import 'package:modu_reader/providers/tb_groups.dart';
 import 'package:modu_reader/service/sync/sync_client_factory.dart';
@@ -40,7 +39,6 @@ import 'package:modu_reader/service/sync/local_book_download.dart';
 import 'package:modu_reader/service/sync/converted_book_checksum.dart';
 import 'package:modu_reader/service/sync/book_file_sync.dart';
 import 'package:modu_reader/service/sync/document_reflow_sync.dart';
-import 'package:modu_reader/service/sync/weread_metadata_sync.dart';
 import 'package:modu_reader/service/sync/reading_round_sync.dart';
 import 'package:modu_reader/service/sync/sync_asset_listing.dart';
 import 'package:modu_reader/service/sync/sync_maintenance_schedule.dart';
@@ -629,11 +627,6 @@ class Sync extends _$Sync {
         cache: await getAnxCacheDir(),
         durableDirectory: await getAnxDataBasesDir(),
       ).sync(await bookDao.selectNotDeleteBooks());
-      await WereadMetadataSync(
-        client: client,
-        cache: await getAnxCacheDir(),
-        durableDirectory: await getAnxDataBasesDir(),
-      ).sync(await bookDao.selectNotDeleteBooks());
       await this
           .ref
           .read(syncStatusProvider.notifier)
@@ -859,14 +852,10 @@ class Sync extends _$Sync {
   }
 
   Future<void> _restoreAiSettingsAfterDatabaseDownload() async {
-    final restored =
-        await AiSettingsSyncService().restoreFromDownloadedDatabase(
+    await AiSettingsSyncService().restoreFromDownloadedDatabase(
       enabled: Prefs().syncAiSettingsToWebdav,
       password: Prefs().syncAiSettingsEncryptionPassword,
     );
-    if (restored) {
-      ref.read(aiProvidersProvider.notifier).refresh();
-    }
     await RemoteLibrarySettingsSyncService().restoreFromDownloadedDatabase(
       enabled: Prefs().syncAiSettingsToWebdav,
       password: Prefs().syncAiSettingsEncryptionPassword,
@@ -1024,11 +1013,6 @@ class Sync extends _$Sync {
       }
       final client = _syncClient;
       if (client != null) {
-        await WereadMetadataSync(
-          client: client,
-          cache: await getAnxCacheDir(),
-          durableDirectory: await getAnxDataBasesDir(),
-        ).sync([book]);
         await DocumentReflowSync(
           client: client,
           cache: await getAnxCacheDir(),
@@ -1160,7 +1144,7 @@ class Sync extends _$Sync {
       try {
         final client = _syncClient;
         if (client != null) {
-          await WereadMetadataSync(
+          await DocumentReflowSync(
             client: client,
             cache: await getAnxCacheDir(),
             durableDirectory: await getAnxDataBasesDir(),
@@ -1169,7 +1153,7 @@ class Sync extends _$Sync {
       } catch (_) {
         await _pendingSync.request();
         _retryPendingSyncLater();
-        AnxLog.warning('WeRead metadata transfer deferred');
+        AnxLog.warning('Document reflow transfer deferred');
       }
       try {
         final client = _syncClient;

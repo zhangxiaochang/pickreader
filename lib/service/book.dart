@@ -19,7 +19,6 @@ import 'package:modu_reader/main.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/current_reading_state.dart';
 import 'package:modu_reader/page/home_page.dart';
-import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/providers/sync.dart';
@@ -32,12 +31,10 @@ import 'package:modu_reader/service/book_formats.dart';
 import 'package:modu_reader/service/book_source_format.dart';
 import 'package:modu_reader/service/book_player/document_reading_mode_store.dart';
 import 'package:modu_reader/service/md5_service.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
 import 'package:modu_reader/utils/webView/anx_headless_webview.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/service/private_library.dart';
-import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/utils/import_book.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/toast/common.dart';
@@ -566,7 +563,6 @@ Future<void> pushToReadingPage(
     if (!context.mounted) return;
   }
 
-  ref.read(aiChatProvider(AiChatScope.reader).notifier).clear();
   final initialThemes = await themeDao.selectThemes();
   ref.read(currentReadingProvider.notifier).start(
         CurrentReadingState(
@@ -724,14 +720,6 @@ Future<void> saveBook(
     AnxLog.warning('Imported document classification could not be saved');
   }
   AnxToast.show(L10n.of(navigatorKey.currentContext!).serviceImportSuccess);
-  final queued = enqueueImportedBookForAutomaticIndexing(
-    book: book,
-    vectorModelEnabled: Prefs().vectorModelEnabled,
-    autoVectorizeOnImport: Prefs().autoVectorizeOnImport,
-  );
-  if (queued) {
-    AnxLog.info('Imported book ${book.id} joined the vectorization queue');
-  }
   return;
 }
 

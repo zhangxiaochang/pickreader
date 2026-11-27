@@ -13,8 +13,6 @@ import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/service/local_data/backup_safety.dart';
 import 'package:modu_reader/service/local_data/portable_backup.dart';
 import 'package:modu_reader/service/private_library.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
-import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/enums/sync_protocol.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
@@ -404,7 +402,6 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
 
       final privacy = PrivateLibrary.instance;
       final privacyRevision = privacy.revision;
-      await AiHistoryStore.migrateLegacyHistory();
       snapshot = File(await DBHelper.prepareUploadSnapshot());
       final documents = Directory(await getAnxDocumentsPath());
       final selection = privacy.hasSyncExclusions
@@ -473,9 +470,8 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
   Future<void> importData() async {
     AnxLog.info('importData: start');
     if (!mounted || _backupBusy) return;
-    if (ref.read(syncProvider).isSyncing ||
-        bookKnowledgeIndexQueue.activeItems.isNotEmpty) {
-      AnxToast.show('请等待同步和向量队列结束后再恢复备份。');
+    if (ref.read(syncProvider).isSyncing) {
+      AnxToast.show('请等待同步结束后再恢复备份。');
       return;
     }
     setState(() => _backupBusy = true);
@@ -565,9 +561,8 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
           'databases': await getAnxDataBasesDir(),
         });
         // Recheck immediately before replacing data, after potentially slow validation.
-        if (ref.read(syncProvider).isSyncing ||
-            bookKnowledgeIndexQueue.activeItems.isNotEmpty) {
-          throw StateError('同步或向量任务已启动，请稍后重试恢复');
+        if (ref.read(syncProvider).isSyncing) {
+          throw StateError('同步任务已启动，请稍后重试恢复');
         }
         await DBHelper.close();
         try {

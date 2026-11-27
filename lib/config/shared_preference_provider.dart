@@ -10,7 +10,6 @@ import 'dart:core';
 import 'package:modu_reader/service/ocr/ocr_models.dart';
 import 'package:modu_reader/service/sync/reading_sync_scheduler.dart';
 
-import 'package:modu_reader/enums/ai_prompts.dart';
 import 'package:modu_reader/l10n/app_language.dart';
 import 'package:modu_reader/enums/bgimg_alignment.dart';
 import 'package:modu_reader/enums/bgimg_type.dart';
@@ -26,8 +25,6 @@ import 'package:modu_reader/enums/sync_protocol.dart';
 import 'package:modu_reader/enums/translation_mode.dart';
 import 'package:modu_reader/enums/writing_mode.dart';
 import 'package:modu_reader/enums/text_alignment.dart';
-import 'package:modu_reader/enums/ai_panel_position.dart';
-import 'package:modu_reader/enums/ai_chat_display_mode.dart';
 import 'package:modu_reader/enums/bgimg_fit.dart';
 import 'package:modu_reader/enums/code_highlight_theme.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -51,8 +48,6 @@ import 'package:modu_reader/service/plugins/plugin_permissions.dart';
 import 'package:modu_reader/service/plugins/plugin_contributions.dart';
 import 'package:modu_reader/widgets/statistic/dashboard_tiles/dashboard_tile_registry.dart';
 import 'package:modu_reader/models/window_info.dart';
-import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
-import 'package:modu_reader/service/ai/reading_prompt_overrides.dart';
 import 'package:modu_reader/service/translate/index.dart';
 import 'package:modu_reader/service/tts/tts_service.dart';
 import 'package:modu_reader/utils/get_current_language_code.dart';
@@ -321,7 +316,7 @@ class Prefs extends ChangeNotifier {
           key.startsWith('pluginDeviceConfig_')) {
         continue;
       }
-      final Object? value = readingPromptOverride(key, prefs.get(key));
+      final Object? value = prefs.get(key);
       final Map<String, Object?>? encoded = encodePrefsBackupEntry(value);
       if (encoded != null) {
         backup[key] = encoded;
@@ -1409,7 +1404,7 @@ class Prefs extends ChangeNotifier {
   ClassicalTranslationEngine get classicalTranslationEngine =>
       ClassicalTranslationEngine.values.firstWhere(
           (e) => e.name == prefs.getString('classicalTranslationEngine'),
-          orElse: () => ClassicalTranslationEngine.ai);
+          orElse: () => ClassicalTranslationEngine.microsoft);
   set classicalTranslationEngine(ClassicalTranslationEngine value) {
     prefs.setString('classicalTranslationEngine', value.name);
     notifyListeners();
@@ -1436,41 +1431,8 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// AI endpoint/model used only for translation, matching ReadAny's separate
-  /// translation-model selector. Falls back to the default AI endpoint.
-  String get translationAiService {
-    final configured = prefs.getString('translationAiService');
-    final providers = getAiProviders();
-    if (providers.isEmpty) return selectedAiService;
-
-    bool isUsable(dynamic item) {
-      if (item is! Map) return false;
-      final provider = Map<String, dynamic>.from(item);
-      if (provider['enabled'] == false ||
-          (provider['model']?.toString().trim().isEmpty ?? true)) {
-        return false;
-      }
-      final keys = provider['apiKeys'];
-      return keys is List &&
-          keys.any((item) =>
-              item is Map &&
-              item['enabled'] != false &&
-              (item['key']?.toString().trim().isNotEmpty ?? false));
-    }
-
-    final usable = providers.where(isUsable).toList(growable: false);
-    if (usable.isEmpty) return selectedAiService;
-    if (configured != null &&
-        configured.isNotEmpty &&
-        usable.any((item) => item is Map && item['id'] == configured)) {
-      return configured;
-    }
-    final selected = selectedAiService;
-    if (usable.any((item) => item is Map && item['id'] == selected)) {
-      return selected;
-    }
-    return (usable.first as Map)['id']?.toString() ?? selected;
-  }
+  String get translationAiService =>
+      prefs.getString('translationAiService') ?? '';
 
   set fullTextTranslateFrom(LangListEnum from) {
     prefs.setString('fullTextTranslateFrom', from.code);
@@ -1839,50 +1801,11 @@ class Prefs extends ChangeNotifier {
     }
   }
 
-  void saveAiPrompt(AiPrompts identifier, String prompt) {
-    final key = 'aiPrompt_${identifier.name}';
-    if (readingPromptOverride(key, prompt) == null) {
-      prefs.remove(key);
-    } else {
-      prefs.setString(key, prompt);
-    }
-    notifyListeners();
-  }
-
-  String getAiPrompt(AiPrompts identifier, {Locale? locale}) {
-    String? aiPrompt = prefs.getString('aiPrompt_${identifier.name}');
-    if (aiPrompt == null || identifier.isDefaultPrompt(aiPrompt)) {
-      return identifier.localizedPrompt(locale ?? effectiveLocale);
-    }
-    return aiPrompt;
-  }
-
-  void deleteAiPrompt(AiPrompts identifier) {
-    prefs.remove('aiPrompt_${identifier.name}');
-    notifyListeners();
-  }
-
-  /// Tool ids the user enabled.
-  ///
-  /// Unknown ids are **kept** (P2): a tool this build does not ship may belong
-  /// to a newer version, and dropping it here would lose the selection. Tools
-  /// are filtered when they are built, not when they are read. An empty stored
-  /// list therefore means "the user enabled nothing", which is distinct from a
-  /// missing key ("never configured" → defaults).
-  List<String> get enabledAiToolIds {
-    final stored = prefs.getStringList(_enabledAiToolsKey);
-    if (stored == null) {
-      return AiToolRegistry.current.defaultEnabledToolIds();
-    }
-    if (stored.isEmpty) return const [];
-    return AiToolRegistry.current.sanitizeIds(stored);
-  }
+  List<String> get enabledAiToolIds =>
+      prefs.getStringList(_enabledAiToolsKey) ?? const [];
 
   set enabledAiToolIds(List<String> ids) {
-    prefs.setStringList(
-      _enabledAiToolsKey,
-      AiToolRegistry.current.sanitizeIds(ids),
-    );
+    prefs.setStringList(_enabledAiToolsKey, ids);
     notifyListeners();
   }
 
@@ -2245,13 +2168,7 @@ class Prefs extends ChangeNotifier {
   void setReadAnySkillPrompt(String skillId, String prompt) {
     final prompts = Map<String, String>.from(readAnySkillPrompts);
     prompts[skillId] = prompt;
-    final overrides =
-        readingPromptOverride(_readAnySkillPromptsKey, jsonEncode(prompts));
-    if (overrides == null) {
-      prefs.remove(_readAnySkillPromptsKey);
-    } else {
-      prefs.setString(_readAnySkillPromptsKey, overrides as String);
-    }
+    prefs.setString(_readAnySkillPromptsKey, jsonEncode(prompts));
     notifyListeners();
   }
 
@@ -3199,13 +3116,10 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
-  AiPanelPositionEnum get aiPanelPosition {
-    return AiPanelPositionEnum.fromCode(
-        prefs.getString('aiPanelPosition') ?? 'right');
-  }
+  String get aiPanelPosition => prefs.getString('aiPanelPosition') ?? 'right';
 
-  set aiPanelPosition(AiPanelPositionEnum position) {
-    prefs.setString('aiPanelPosition', position.code);
+  set aiPanelPosition(String position) {
+    prefs.setString('aiPanelPosition', position);
     notifyListeners();
   }
 
@@ -3219,14 +3133,11 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
-  // AI chat display mode configuration
-  AiChatDisplayMode get aiChatDisplayMode {
-    return AiChatDisplayMode.fromCode(
-        prefs.getString('aiChatDisplayMode') ?? 'adaptive');
-  }
+  String get aiChatDisplayMode =>
+      prefs.getString('aiChatDisplayMode') ?? 'adaptive';
 
-  set aiChatDisplayMode(AiChatDisplayMode mode) {
-    prefs.setString('aiChatDisplayMode', mode.code);
+  set aiChatDisplayMode(String mode) {
+    prefs.setString('aiChatDisplayMode', mode);
     notifyListeners();
   }
 
@@ -3259,7 +3170,7 @@ class Prefs extends ChangeNotifier {
   }
 
   bool get readerPopupAdjustmentEnabled =>
-      aiChatDisplayMode == AiChatDisplayMode.popup && adjustableReaderPopups;
+      aiChatDisplayMode == 'popup' && adjustableReaderPopups;
 
   // AI panel width (for split mode)
   double get aiPanelWidth {

@@ -1,6 +1,5 @@
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
-import 'package:modu_reader/service/plugins/handlers/ai_prompt_handler.dart';
 import 'package:modu_reader/service/plugins/handlers/book_action_handler.dart';
 import 'package:modu_reader/service/plugins/handlers/selection_action_handler.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
@@ -13,7 +12,6 @@ class PluginContributions {
 
   factory PluginContributions.standard() => PluginContributions(
         PluginContributionRegistry([
-          AiPromptContributionHandler(),
           SelectionActionContributionHandler(),
           ScriptActionContributionHandler(),
           BookActionContributionHandler(),

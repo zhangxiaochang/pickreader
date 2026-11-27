@@ -50,6 +50,12 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 
+# If cmake file(DOWNLOAD) hangs on sqlite.org, place sqlite-autoconf-3520000 here.
+set(_modu_sqlite_src "${CMAKE_CURRENT_SOURCE_DIR}/../.vendor/sqlite-autoconf-3520000")
+if(EXISTS "${_modu_sqlite_src}/sqlite3.c")
+  set(FETCHCONTENT_SOURCE_DIR_SQLITE3 "${_modu_sqlite_src}" CACHE PATH "Local sqlite source")
+endif()
+
 # Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
@@ -74,9 +80,9 @@ include(cmake/modu_onnx_worker.cmake)
 set(BUILD_BUNDLE_DIR "$<TARGET_FILE_DIR:${BINARY_NAME}>")
 # Make the "install" step default, as it's required to run.
 set(CMAKE_VS_INCLUDE_INSTALL_TO_DEFAULT_BUILD 1)
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-  set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
-endif()
+# VS 2026 / CMake 4 defaults this to "C:/Program Files/<project>", which
+# fails the Flutter desktop install step without admin rights.
+set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
 
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")

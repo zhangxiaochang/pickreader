@@ -15,9 +15,6 @@ import 'package:modu_reader/utils/app_version.dart';
 import 'package:modu_reader/service/app_brightness.dart';
 import 'package:modu_reader/utils/reader_route_observer.dart';
 import 'package:modu_reader/service/feedback/crash_journal.dart';
-import 'package:modu_reader/service/knowledge/bundled_model_defaults.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
-import 'package:modu_reader/service/knowledge/onnx_embedding_provider.dart';
 import 'package:modu_reader/utils/webView/anx_headless_webview.dart';
 
 import 'package:modu_reader/config/app_identity.dart';
@@ -122,9 +119,6 @@ Future<void> main(List<String> arguments) async {
       'Anx Reader': 'LICENSES/Anx-Reader-MIT.txt',
       'ReadAny': 'LICENSES/ReadAny-GPL-3.0-or-later.txt',
       'edge-tts (v2 token adaptation)': 'LICENSES/edge-tts-LGPL-3.0.txt',
-      'MiniLM embedding model': 'LICENSES/MiniLM-Embedding-Apache-2.0.txt',
-      'BGE embedding models': 'LICENSES/BGE-Embedding-MIT.txt',
-      'E5 embedding model': 'LICENSES/E5-Embedding-MIT.txt',
       'PP-OCRv4 / RapidOCR models': 'LICENSES/PaddleOCR-Apache-2.0.txt',
       'Atkinson Hyperlegible Next': 'LICENSES/AtkinsonHyperlegibleNext-OFL.txt',
     }.entries) {
@@ -171,10 +165,6 @@ Future<void> main(List<String> arguments) async {
     AppMotion.platformDisabled = Prefs().eInkMotionDisabled;
   });
   await AppBrightness.instance.initialize(Prefs().prefs);
-  await applyBundledModelDefaults(Prefs().prefs);
-  await LocalOnnxEmbeddingProvider.initializeOhos();
-  Prefs().addListener(applyVectorizationQueueSettings);
-  applyVectorizationQueueSettings();
   HttpOverrides.global = AnxHttpProxyOverrides();
 
   // Initialize desktop window with validated position
@@ -369,9 +359,6 @@ class _MyAppState extends ConsumerState<MyApp>
     _closingWindow = true;
     try {
       CrashJournal.readerStage('closing_jobs');
-      await bookKnowledgeIndexQueue
-          .pauseAndCancelAll()
-          .timeout(const Duration(seconds: 20));
       CrashJournal.readerStage('closing_readers');
       await AnxHeadlessWebView.disposeAll()
           .timeout(const Duration(seconds: 20));
@@ -380,7 +367,6 @@ class _MyAppState extends ConsumerState<MyApp>
       CrashJournal.readerStage('close_failed');
       CrashJournal.recordError(error, stack);
       _closingWindow = false;
-      bookKnowledgeIndexQueue.resumeAccepting();
       AnxHeadlessWebView.resumeAccepting();
       SmartDialog.showToast('后台任务尚未安全停止，请稍后重试关闭窗口。');
       return;

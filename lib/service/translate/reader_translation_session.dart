@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:modu_reader/service/ai/langchain_runner.dart';
+import 'package:modu_reader/service/translate/translate_cancel.dart';
 
 class TranslationCancelled implements Exception {}
 
@@ -39,12 +39,12 @@ class ReaderTranslationSession {
   }
 
   Future<String> translate(int requestGeneration,
-      Stream<String> Function(CancelableLangchainRunner) source,
+      Stream<String> Function(TranslateCancelToken) source,
       {bool prefetch = false}) async {
     if (!enabled || requestGeneration != generation) {
       throw TranslationCancelled();
     }
-    final runner = CancelableLangchainRunner();
+    final runner = TranslateCancelToken();
     final done = Completer<String>();
     StreamSubscription<String>? subscription;
     String last = '';

@@ -8,7 +8,6 @@ import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/models/selection_toolbar.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_labels.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugins_page.dart';
-import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/config/config_item.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
@@ -62,28 +61,6 @@ class PluginDetailPage extends StatelessWidget {
                     if (host.manifestFor(pluginId)?.settings.isNotEmpty ??
                         false)
                       _settingsSection(context),
-                    if (record.status == PluginStatus.enabled &&
-                        PrivateLibrary.instance.active &&
-                        (host
-                                .manifestFor(pluginId)
-                                ?.capabilities
-                                .contains(kLibraryPrivateCapability) ??
-                            false))
-                      SettingsSection.content(
-                        key: const ValueKey('plugin-private-library-settings'),
-                        title: Text(ModuStrings.text(
-                            context, '私密书籍设置', 'Private book settings')),
-                        padding: EdgeInsets.zero,
-                        child: PrivateLibrarySettings(
-                            library: PrivateLibrary.instance,
-                            embedded: true,
-                            optionsOwner: host.development ? host : null,
-                            showPolicyOptions: !(host
-                                    .manifestFor(pluginId)
-                                    ?.settings
-                                    .any((s) => s.binding != null) ??
-                                false)),
-                      ),
                     _readmeSection(context),
                     _diagnosticSection(context, record),
                   ],

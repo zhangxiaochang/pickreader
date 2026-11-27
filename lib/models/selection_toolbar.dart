@@ -137,9 +137,7 @@ class SelectionToolbarConfig {
     SelectionToolbarItem('note', 'note'),
     SelectionToolbarItem('copy', 'copy'),
     SelectionToolbarItem('share', 'share'),
-    SelectionToolbarItem('search', 'search', enabled: false),
     SelectionToolbarItem('translate', 'translate', enabled: false),
-    SelectionToolbarItem('dictionary', 'dictionary', enabled: false),
     SelectionToolbarItem('ai', 'ai', enabled: false),
   ];
   static const defaultAnnotations = [
@@ -344,7 +342,12 @@ class SelectionToolbarConfig {
       throw const FormatException('Invalid toolbar configuration');
     }
     final items =
-        (raw['items'] as List).map(SelectionToolbarItem.fromJson).toList();
+        (raw['items'] as List).map(SelectionToolbarItem.fromJson).toList()
+          ..removeWhere((item) =>
+              item.action == 'dictionary' ||
+              item.action == 'search' ||
+              item.id == 'dictionary' ||
+              item.id == 'search');
     if (raw['queryRevision'] != 1 && !items.any((i) => i.id == 'query')) {
       // One-time migration: retain old actions and their edited prompts, but
       // start the unified lookup as the visible entry requested for this UI.

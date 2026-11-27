@@ -14,6 +14,6 @@ class EnvVar {
   static bool get enableCheckUpdate => true;
 
   static bool get showBeian => false;
-  static bool get enableOpenAiConfig => true;
-  static bool get enableAIFeature => !isOhosStore;
+  static bool get enableOpenAiConfig => false;
+  static bool get enableAIFeature => false;
 }

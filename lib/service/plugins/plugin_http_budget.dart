@@ -1,6 +1,6 @@
 import 'dart:collection';
 
-import 'package:modu_reader/service/dictionary/local_dictionary.dart';
+import 'package:modu_reader/service/plugins/plugin_network_guard.dart';
 
 /// In-memory quota bookkeeping for plugin network requests.
 ///

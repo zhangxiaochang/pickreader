@@ -1,15 +1,11 @@
 import 'package:modu_reader/providers/private_library.dart';
 import 'package:modu_reader/service/private_library.dart';
-import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/book_sync_status.dart';
 import 'package:modu_reader/models/book.dart';
-import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/providers/sync_status.dart';
 import 'package:modu_reader/providers/bookshelf_pins.dart';
 import 'package:modu_reader/service/book.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_service.dart';
 import 'package:modu_reader/widgets/bookshelf/book_bottom_sheet.dart';
 import 'package:modu_reader/widgets/bookshelf/book_cover.dart';
 import 'package:modu_reader/widgets/page_router/reader_cover_hero.dart';
@@ -90,10 +86,8 @@ class _BookItemState extends ConsumerState<BookItem> {
             }) ??
             BookSyncStatusEnum.checking;
 
-    return AnimatedBuilder(
-      animation: bookKnowledgeIndexQueue,
-      builder: (context, _) {
-        final queueItem = bookKnowledgeIndexQueue.itemFor(book.id);
+    return Builder(
+      builder: (context) {
         final item = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: selectionMode
@@ -147,34 +141,8 @@ class _BookItemState extends ConsumerState<BookItem> {
                             Row(
                               children: [
                                 Flexible(child: BookTypeBadges(book: book)),
-                                FutureBuilder<bool>(
-                                  future: BookKnowledgeIndexService()
-                                      .hasIndex(book),
-                                  builder: (context, snapshot) {
-                                    final indexed = snapshot.data == true ||
-                                        queueItem?.status ==
-                                            BookKnowledgeQueueStatus.completed;
-                                    return indexed || queueItem != null
-                                        ? Padding(
-                                            padding:
-                                                const EdgeInsets.only(left: 8),
-                                            child: KnowledgeStatusBadge(
-                                                indexed: indexed,
-                                                item: queueItem),
-                                          )
-                                        : const SizedBox.shrink();
-                                  },
-                                ),
                               ],
                             ),
-                            if (queueItem?.status.isActive == true)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: EinkStaticIndicator(
-                                  child: LinearProgressIndicator(
-                                      value: queueItem?.progress, minHeight: 2),
-                                ),
-                              ),
                           ],
                         ),
                       ),
@@ -221,71 +189,41 @@ class _BookItemState extends ConsumerState<BookItem> {
                                 bottom: 8,
                                 child: BookTypeBadges(book: book),
                               ),
-                              FutureBuilder<bool>(
-                                future:
-                                    BookKnowledgeIndexService().hasIndex(book),
-                                builder: (context, snapshot) {
-                                  final indexed = snapshot.data == true ||
-                                      queueItem?.status ==
-                                          BookKnowledgeQueueStatus.completed;
-                                  return Stack(
-                                    children: [
-                                      if (indexed || queueItem != null)
-                                        Positioned(
-                                          left: 8,
-                                          top: 8,
-                                          child: KnowledgeStatusBadge(
-                                            indexed: indexed,
-                                            item: queueItem,
+                              Stack(
+                                children: [
+                                  if (selectionMode)
+                                    Positioned(
+                                      right: 7,
+                                      top: 7,
+                                      child: _SelectionIndicator(
+                                        selected: selected,
+                                      ),
+                                    ),
+                                  if (selectionMode)
+                                    Positioned(
+                                      right: 6,
+                                      bottom: 6,
+                                      child: BookBottomSheet(
+                                        book: book,
+                                        menuOnly: true,
+                                        menuKey: menuKey,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withAlpha(150),
+                                            shape: BoxShape.circle,
                                           ),
-                                        ),
-                                      if (selectionMode)
-                                        Positioned(
-                                          right: 7,
-                                          top: 7,
-                                          child: _SelectionIndicator(
-                                            selected: selected,
-                                          ),
-                                        ),
-                                      if (selectionMode)
-                                        Positioned(
-                                          right: 6,
-                                          bottom: 6,
-                                          child: BookBottomSheet(
-                                            book: book,
-                                            menuOnly: true,
-                                            menuKey: menuKey,
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    Colors.black.withAlpha(150),
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Padding(
-                                                padding: EdgeInsets.all(5),
-                                                child: Icon(
-                                                  Icons.more_vert,
-                                                  color: Colors.white,
-                                                  size: 18,
-                                                ),
-                                              ),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(5),
+                                            child: Icon(
+                                              Icons.more_vert,
+                                              color: Colors.white,
+                                              size: 18,
                                             ),
                                           ),
                                         ),
-                                      if (queueItem?.status.isActive == true)
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 0,
-                                          child: EinkStaticIndicator(
-                                              child: LinearProgressIndicator(
-                                            value: queueItem?.progress,
-                                            minHeight: 4,
-                                          )),
-                                        ),
-                                    ],
-                                  );
-                                },
+                                      ),
+                                    ),
+                                ],
                               ),
                             ],
                           ),
@@ -379,86 +317,6 @@ class _BookItemState extends ConsumerState<BookItem> {
       },
     );
   }
-}
-
-class KnowledgeStatusBadge extends StatelessWidget {
-  const KnowledgeStatusBadge(
-      {super.key, required this.indexed, required this.item});
-
-  final bool indexed;
-  final BookKnowledgeQueueItem? item;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-      listenable: Prefs(),
-      builder: (context, _) {
-        final status = item?.status;
-        if (!Prefs().showBookIndexBadge &&
-            indexed &&
-            (status == null ||
-                status == BookKnowledgeQueueStatus.completed ||
-                status == BookKnowledgeQueueStatus.cancelled)) {
-          return const SizedBox.shrink();
-        }
-        String text(String zh, String en) => ModuStrings.text(context, zh, en);
-        final indexedLabel =
-            indexed ? text('已索引', 'Indexed') : text('未索引', 'Not indexed');
-        final (label, color) = switch (status) {
-          BookKnowledgeQueueStatus.queued => (
-              text('排队中', 'Queued'),
-              Colors.orange.shade700
-            ),
-          BookKnowledgeQueueStatus.extracting => (
-              text('读取章节', 'Reading chapters'),
-              Colors.blue.shade700
-            ),
-          BookKnowledgeQueueStatus.preparing => (
-              text('整理章节', 'Preparing chapters'),
-              Colors.blue.shade700
-            ),
-          BookKnowledgeQueueStatus.vectorizing => (
-              '${text('向量化', 'Indexing')} ${((item?.progress ?? 0) * 100).round()}%',
-              Colors.blue.shade700
-            ),
-          BookKnowledgeQueueStatus.cancelling => (
-              text('正在取消', 'Cancelling'),
-              Colors.orange.shade700
-            ),
-          BookKnowledgeQueueStatus.failed => (
-              text('向量失败', 'Indexing failed'),
-              Colors.red.shade700
-            ),
-          BookKnowledgeQueueStatus.cancelled => (
-              indexedLabel,
-              Colors.grey.shade700
-            ),
-          BookKnowledgeQueueStatus.completed || null => (
-              indexedLabel,
-              Colors.green.shade600
-            ),
-        };
-        if (!indexed && status == null) return const SizedBox.shrink();
-
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: Prefs().eInkMode ? Colors.black : color,
-            borderRadius: BorderRadius.circular(6),
-            border: Prefs().eInkMode ? Border.all(color: Colors.black) : null,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                height: 1.1,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        );
-      });
 }
 
 class _SelectionIndicator extends StatelessWidget {

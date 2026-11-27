@@ -9,7 +9,6 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/service/tts/base_tts.dart';
 import 'package:modu_reader/service/tts/edge_tts_backend.dart';
-import 'package:modu_reader/service/tts/openai_tts_backend.dart';
 import 'package:modu_reader/service/tts/readany_compatible_tts_backend.dart';
 import 'package:modu_reader/service/tts/tts_service.dart';
 import 'package:modu_reader/service/tts/tts_service_provider.dart';
@@ -90,7 +89,7 @@ class OnlineTts extends BaseTts {
   AudioPlayer Function()? _createPlayer;
   bool? _localPitchOverride;
   bool get _usesLocalPitch =>
-      (backend is XiaomiMimoTtsProvider || backend is OpenAiTtsProvider) &&
+      backend is XiaomiMimoTtsProvider &&
       (_localPitchOverride ?? (AnxPlatform.isAndroid || AnxPlatform.isMacOS));
   double get _synthesisPitch => _usesLocalPitch ? 1.0 : pitch;
 
@@ -237,11 +236,10 @@ class OnlineTts extends BaseTts {
   bool get _usesPlaybackRate =>
       backend is XiaomiMimoTtsProvider ||
       backend is EdgeTtsProvider ||
-      backend is OpenAiTtsProvider ||
       backend is DashScopeTtsProvider;
 
   bool get _usesLocalSpeed =>
-      backend is XiaomiMimoTtsProvider || backend is OpenAiTtsProvider;
+      backend is XiaomiMimoTtsProvider;
 
   double _playbackRateFor(double rate) {
     if (!rate.isFinite) return 1.0;
@@ -249,7 +247,7 @@ class OnlineTts extends BaseTts {
     // Retain Edge's existing synthesis range. High speeds use 2x synthesis
     // plus local acceleration, rather than an unverified high-speed request.
     if (backend is EdgeTtsProvider) return rate.clamp(2.0, 4.0) / 2;
-    if (backend is OpenAiTtsProvider || backend is DashScopeTtsProvider) {
+    if (backend is DashScopeTtsProvider) {
       return rate.clamp(0.1, 4.0) / _synthesisRateFor(rate);
     }
     return 1.0;
@@ -259,7 +257,7 @@ class OnlineTts extends BaseTts {
     if (_usesLocalSpeed) return 1.0;
     if (backend is EdgeTtsProvider) return rate.clamp(0.1, 2.0);
     // APIs bottom out at 0.25x; local playback supplies the remaining slowdown.
-    if (backend is OpenAiTtsProvider || backend is DashScopeTtsProvider) {
+    if (backend is DashScopeTtsProvider) {
       return rate.clamp(0.25, 4.0);
     }
     return rate;

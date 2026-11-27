@@ -6,7 +6,6 @@ import 'package:modu_reader/widgets/settings/classical_translation_settings.dart
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/lang_list.dart';
-import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/service/translate/deepl.dart';
 import 'package:modu_reader/service/translate/index.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
@@ -180,88 +179,12 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
       TranslateService.microsoftApi =>
         ModuStrings.text(context, '官方 API，与文言文翻译共用服务配置',
             'Official API; shares credentials with classical translation'),
-      TranslateService.ai => ModuStrings.text(context, '使用 AI 设置中已配置的服务商和模型',
-          'Uses a provider and model configured in AI settings'),
       TranslateService.deepl => ModuStrings.text(
           context,
           '支持 DeepL 官方接口和 DeepLX 自定义地址',
           'Supports official DeepL and custom DeepLX endpoints'),
       _ => ModuStrings.text(context, '兼容旧版配置', 'Legacy-compatible provider'),
     };
-  }
-
-  List<AiProvider> get _configuredAiModels {
-    final providers = <AiProvider>[];
-    for (final raw in Prefs().getAiProviders()) {
-      try {
-        final provider = AiProvider.fromJson(raw as Map<String, dynamic>);
-        if (provider.enabled &&
-            provider.hasValidKey &&
-            provider.model.trim().isNotEmpty) {
-          providers.add(provider);
-        }
-      } catch (_) {
-        // Ignore malformed legacy entries; AI settings can repair them.
-      }
-    }
-    return providers;
-  }
-
-  AiProvider? _currentTranslationAiModel(List<AiProvider> providers) {
-    if (providers.isEmpty) return null;
-    final selected = Prefs().translationAiService;
-    for (final provider in providers) {
-      if (provider.id == selected) return provider;
-    }
-    return providers.first;
-  }
-
-  Future<void> _showAiModelPicker(List<AiProvider> providers) async {
-    if (providers.isEmpty) return;
-    final selected = await showModalBottomSheet<String>(
-      sheetAnimationStyle: AppMotion.style,
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  ModuStrings.text(
-                      context, '选择翻译模型', 'Select translation model'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            Flexible(
-              child: RadioGroup<String>(
-                  groupValue: Prefs().translationAiService,
-                  onChanged: (value) => Navigator.pop(context, value),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final provider in providers)
-                        RadioListTile<String>(
-                          value: provider.id,
-                          title: Text(provider.model),
-                          subtitle: Text(provider.title),
-                        ),
-                    ],
-                  )),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (selected != null) {
-      Prefs().translationAiService = selected;
-      setState(() {});
-    }
   }
 
   Future<void> _showLanguagePicker() async {
@@ -329,8 +252,6 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
   Widget build(BuildContext context) {
     final service = Prefs().translateService;
     final fullTextService = Prefs().fullTextTranslateService;
-    final aiModels = _configuredAiModels;
-    final aiModel = _currentTranslationAiModel(aiModels);
 
     return settingsSections(
       sections: [
@@ -369,22 +290,6 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
                     context, '全文翻译引擎', 'Full-text translation engine')),
                 value: Text(fullTextService.getLabel(context)),
                 onPressed: (_) => _showServicePicker(fullTextOnly: true),
-              ),
-            if (service == TranslateService.ai ||
-                (service.isWebView && fullTextService == TranslateService.ai))
-              SettingsTile.navigation(
-                leading: const Icon(Icons.smart_toy_outlined),
-                title: Text(
-                    ModuStrings.text(context, '翻译模型', 'Translation model')),
-                descriptionAsHelp: false,
-                description: aiModel == null
-                    ? Text(ModuStrings.text(context, '请先在 AI 设置中配置服务商和模型',
-                        'Configure a provider and model in AI settings first'))
-                    : Text(aiModel.title),
-                value: Text(aiModel?.model ??
-                    ModuStrings.text(context, '未配置', 'Not configured')),
-                enabled: aiModels.isNotEmpty,
-                onPressed: (_) => _showAiModelPicker(aiModels),
               ),
             if ([TranslateService.baiduApi, TranslateService.microsoftApi]
                 .contains(fullTextService))

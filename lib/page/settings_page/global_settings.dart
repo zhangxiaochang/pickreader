@@ -4,10 +4,8 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:modu_reader/config/shared_preference_provider.dart';
-import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/service/config_transfer/global_settings_transfer.dart';
-import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
 import 'package:modu_reader/service/local_data/backup_safety.dart';
 import 'package:modu_reader/service/sync/sync_client_factory.dart';
 import 'package:modu_reader/service/tts/tts_factory.dart';
@@ -167,10 +165,9 @@ class _GlobalSettingsPageState extends ConsumerState<GlobalSettingsPage> {
   }
 
   bool _canImport() {
-    if (ref.read(syncProvider).isSyncing ||
-        bookKnowledgeIndexQueue.activeItems.isNotEmpty) {
-      setState(() => _status = ModuStrings.text(context, '请等待同步、向量化任务结束后再导入。',
-          'Wait for sync and indexing to finish before importing.'));
+    if (ref.read(syncProvider).isSyncing) {
+      setState(() => _status = ModuStrings.text(context, '请等待同步结束后再导入。',
+          'Wait for sync to finish before importing.'));
       return false;
     }
     return true;
@@ -264,7 +261,6 @@ class _GlobalSettingsPageState extends ConsumerState<GlobalSettingsPage> {
     }
     if (scopes.contains('webdav')) SyncClientFactory.resetCurrentClient();
     if (!mounted) return;
-    if (scopes.contains('ai')) ref.read(aiProvidersProvider.notifier).refresh();
     setState(() => _status = t('$scopeLabel已恢复。请完全关闭后重新打开默读。',
             '$scopeLabel restored. Close and reopen Modu.') +
         (disablesSync

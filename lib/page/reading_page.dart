@@ -27,32 +27,23 @@ import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/reading_time.dart';
 import 'package:modu_reader/dao/theme.dart';
-import 'package:modu_reader/enums/ai_panel_position.dart';
-import 'package:modu_reader/enums/ai_chat_display_mode.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
 import 'package:modu_reader/enums/sync_trigger.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
-import 'package:modu_reader/models/ai_quick_prompt_chip.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/book_note.dart';
 import 'package:modu_reader/models/unified_query.dart';
 import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/page/book_detail.dart';
 import 'package:modu_reader/page/book_player/epub_player.dart';
-import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/sync.dart';
-import 'package:modu_reader/service/ai/prompt_generate.dart';
-import 'package:modu_reader/widgets/ai/reading_skill_chips.dart';
 import 'package:modu_reader/service/reader_focus.dart';
 import 'package:modu_reader/service/reader_keyboard.dart';
 import 'package:modu_reader/service/reader_page_keys.dart';
-import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/utils/ui/status_bar.dart';
-import 'package:modu_reader/widgets/ai/ai_chat_stream.dart';
 import 'package:modu_reader/widgets/reading_page/notes_widget.dart';
-import 'package:modu_reader/widgets/dictionary/dictionary_lookup.dart';
 import 'package:modu_reader/widgets/dictionary/unified_query.dart';
 import 'package:modu_reader/widgets/reading_page/quick_mark_toggle.dart';
 import 'package:modu_reader/models/reading_time.dart';
@@ -68,7 +59,6 @@ import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:modu_reader/widgets/webview/webview_hit_region.dart';
 import 'package:modu_reader/widgets/bookshelf/book_cover.dart';
 import 'package:modu_reader/widgets/page_router/reader_cover_hero.dart';
-import 'package:modu_reader/widgets/reading_page/selection_search_browser.dart';
 import 'package:modu_reader/widgets/context_menu/translation_menu.dart';
 import 'package:modu_reader/widgets/reading_page/style_widget.dart';
 import 'package:modu_reader/widgets/reading_page/document_extraction_panel.dart';
@@ -419,8 +409,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       key: _reflowKey,
       quickMarkEnabled: _reflowQuickMarkEnabled &&
           isReflowActive &&
-          bottomBarOffstage &&
-          _aiChat == null,
+          bottomBarOffstage,
       onQuickMarkUnavailable: _disableReflowQuickMark,
       onQuickMark: (anchor, text, contextText, rect) async {
         final reader = reflowReader;
@@ -512,14 +501,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
               text: text,
               contextText: source,
               initialSection: translation ? QuerySection.translation : null)),
-      onAiDraft: EnvVar.enableAIFeature
-          ? (text) => showAiChat(
-              draftScreen: 'documentExtraction',
-              content: text,
-              sourceText: text,
-              sendImmediate: false,
-              forcePopup: true)
-          : null,
+      onAiDraft: null,
       onBookmark: (anchor, text) async {
         final now = DateTime.now();
         await bookNoteDao.save(BookNote(
@@ -624,11 +606,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final locale = Localizations.localeOf(context);
-    if (_aiLocale != locale) {
-      _aiLocale = locale;
-      _rebuildAiChat();
-    }
     final route = ModalRoute.of(context);
     if (route is PageRoute && route != _observedRoute) {
       readerRouteObserver.unsubscribe(this);
@@ -659,15 +636,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
   bool bottomBarOffstage = true;
   late String heroTag;
-  Widget? _aiChat;
-  String _aiDraftScreen = 'reader';
-  Locale? _aiLocale;
-  final aiChatKey = GlobalKey<AiChatStreamState>();
-  static const double _aiChatMinWidth = 240;
-  late double _aiChatWidth;
-  static const double _aiChatMinHeight = 200;
-  late double _aiChatHeight;
-  bool _isResizingAiChat = false;
   final _bookmarkExists = ValueNotifier(false);
   bool? _documentImages;
   // Menu-only rebuilds need not rebuild the reader; inherited theme/size
@@ -797,7 +765,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         !bottomBarOffstage ||
         _readerDrawerOpen ||
         _searchDialogOpen ||
-        _aiChat != null) {
+        false) {
       return false;
     }
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -819,7 +787,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       _observedRoute?.isCurrent == true &&
       !_readerDrawerOpen &&
       !_searchDialogOpen &&
-      _aiChat == null &&
       (bottomBarOffstage || _currentPage is TtsWidget) &&
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState ==
@@ -934,10 +901,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     FocusManager.instance.addListener(_updatePageKeys);
     _bindNarrationState();
     _autoScroll.addListener(_syncAutoScrollAwake);
-
-    // Initialize AI panel sizes from persistent storage
-    _aiChatWidth = Prefs().aiPanelWidth;
-    _aiChatHeight = Prefs().aiPanelHeight;
 
     if (widget.book.isDeleted) {
       Navigator.pop(context);
@@ -1062,18 +1025,12 @@ class ReadingPageState extends ConsumerState<ReadingPage>
           !bottomBarOffstage ||
           _readerDrawerOpen ||
           _searchDialogOpen ||
-          _aiChat != null ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
       _focusReaderSurface();
       _restoreReaderSystemUi();
     });
-  }
-
-  void _closeAiChat() {
-    setState(() => _aiChat = null);
-    showOrHideAppBarAndBottomBar(false);
   }
 
   void _releaseReaderFocus() {
@@ -1562,15 +1519,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     _restoreReaderFocusAfterPanel();
   }
 
-  Future<void> showSelectionDictionary(String content) async {
-    showOrHideAppBarAndBottomBar(false);
-    await showReaderPopup(context,
-        dimContent: true,
-        allowWindowAdjustment: true,
-        builder: (_) => DictionaryLookup(word: content));
-    _restoreReaderFocusAfterPanel();
-  }
-
   Future<void> showUnifiedQuery(String content,
       {String? contextText, Rect? selectionRect}) async {
     showOrHideAppBarAndBottomBar(false);
@@ -1589,164 +1537,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
   }
 
-  Future<void> showSelectionSearch(String content) async {
-    showOrHideAppBarAndBottomBar(false);
-    try {
-      await showSelectionSearchBrowser(context, text: content);
-    } finally {
-      _restoreReaderFocusAfterPanel();
-    }
-  }
-
-  double _aiChatMaxWidth(BuildContext context) {
-    final totalWidth = MediaQuery.sizeOf(context).width;
-    final maxByPercentage = totalWidth * 0.65;
-    final maxByRemaining = totalWidth - 320;
-    final maxWidth = math.min(maxByPercentage, maxByRemaining);
-    return math.max(_aiChatMinWidth, maxWidth);
-  }
-
-  double _aiChatMaxHeight(BuildContext context) {
-    final totalHeight = MediaQuery.sizeOf(context).height;
-    final maxByPercentage = totalHeight * 0.60;
-    final maxByRemaining = totalHeight - 320;
-    final maxHeight = math.min(maxByPercentage, maxByRemaining);
-    return math.max(_aiChatMinHeight, maxHeight);
-  }
-
-  void _beginAiChatResize(double globalDx) {
-    setState(() {
-      _isResizingAiChat = true;
-    });
-  }
-
-  void _applyAiChatResizeDelta(double delta, BuildContext context) {
-    final maxWidth = _aiChatMaxWidth(context);
-    final updated =
-        (_aiChatWidth - delta).clamp(_aiChatMinWidth, maxWidth).toDouble();
-    if (updated != _aiChatWidth) {
-      setState(() {
-        _aiChatWidth = updated;
-      });
-    }
-  }
-
-  void _endAiChatResize() {
-    if (_isResizingAiChat) {
-      setState(() {
-        _isResizingAiChat = false;
-      });
-      // Save the panel sizes to persistent storage
-      Prefs().aiPanelWidth = _aiChatWidth;
-      Prefs().aiPanelHeight = _aiChatHeight;
-    }
-  }
-
-  void _beginAiChatResizeVertical(double globalDy) {
-    setState(() {
-      _isResizingAiChat = true;
-    });
-  }
-
-  void _applyAiChatResizeDeltaVertical(double delta, BuildContext context) {
-    final maxHeight = _aiChatMaxHeight(context);
-    final updated =
-        (_aiChatHeight - delta).clamp(_aiChatMinHeight, maxHeight).toDouble();
-    if (updated != _aiChatHeight) {
-      setState(() {
-        _aiChatHeight = updated;
-      });
-    }
-  }
-
-  Future<void> onLoadEnd() async {
-    if (Prefs().autoSummaryPreviousContent) {
-      final previousContent =
-          await epubPlayerKey.currentState!.previousContent(2000);
-      if (!mounted) return;
-      final prompt = generatePromptSummaryThePreviousContent(previousContent);
-      await showReaderPopup(
-        context,
-        dimContent: true,
-        adjustableBarrierColor: Colors.transparent,
-        builder: (context) => ProviderScope(
-          overrides: [
-            aiChatProvider(AiChatScope.selection).overrideWith(AiChat.new),
-          ],
-          child: AiChatStream(
-            scope: AiChatScope.selection,
-            draftScreen: 'reader.previous-content',
-            title: L10n.of(context).readingPageSummaryPreviousContent,
-            initialMessage: prompt.buildString(),
-            initialSourceText: previousContent,
-            initialSkillId: 'selection_toolbar',
-            initialSelectionRequest: true,
-            newConversation: true,
-            sendImmediate: true,
-            showSkillControls: false,
-          ),
-        ),
-      );
-    }
-  }
-
-  List<Widget> _buildAiChatTrailing(BuildContext context) {
-    return [
-      IconButton(
-        onPressed: () {
-          setState(() {
-            Prefs().aiPanelPosition =
-                Prefs().aiPanelPosition == AiPanelPositionEnum.right
-                    ? AiPanelPositionEnum.bottom
-                    : AiPanelPositionEnum.right;
-            // Rebuild the _aiChat widget to update the button
-            _rebuildAiChat();
-          });
-        },
-        icon: Icon(
-          Prefs().aiPanelPosition == AiPanelPositionEnum.right
-              ? Icons.arrow_downward
-              : Icons.arrow_forward,
-        ),
-        tooltip: Prefs().aiPanelPosition == AiPanelPositionEnum.right
-            ? L10n.of(context).aiShowAtBottom
-            : L10n.of(context).aiShowAtRight,
-      ),
-      IconButton(
-        onPressed: _closeAiChat,
-        icon: const Icon(Icons.close),
-      ),
-    ];
-  }
-
-  void _rebuildAiChat() {
-    if (_aiChat == null) return;
-    final maxWidth = _aiChatMaxWidth(context);
-    final maxHeight = _aiChatMaxHeight(context);
-    _aiChatWidth = _aiChatWidth.clamp(_aiChatMinWidth, maxWidth);
-    _aiChatHeight = _aiChatHeight.clamp(_aiChatMinHeight, maxHeight);
-    _aiChat = Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: AiChatStream(
-            key: aiChatKey,
-            scope: AiChatScope.reader,
-            draftScreen: _aiDraftScreen,
-            initialMessage: null,
-            sendImmediate: false,
-            quickPromptChips: _getAiQuickPromptChips(),
-            quickPromptChipsBuilder: _getAiQuickPromptChips,
-            trailing: _buildAiChatTrailing(context),
-          ),
-        ),
-      ],
-    );
-  }
-
-  List<AiQuickPromptChip> _getAiQuickPromptChips() {
-    return configuredReadingSkillChips(Localizations.localeOf(context));
-  }
+  Future<void> onLoadEnd() async {}
 
   Future<void> setDocumentForceOcr(bool enabled) async {
     final player = epubPlayerKey.currentState;
@@ -1842,133 +1633,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       _restoreReaderFocusAfterPanel();
       return;
     }
-    // Open the familiar chat with a draft. Preserve the conversation and do not
-    // transmit recognized book content until the user explicitly presses Send.
-    // Repeated extraction of the same text must also refill an existing editor;
-    // widget initial-value equality alone would otherwise skip this update.
-    if (_aiChat != null) aiChatKey.currentState?.setReaderSourceText(text);
-    await showAiChat(
-        content: text,
-        sourceText: text,
-        sendImmediate: false,
-        newConversation: false);
-  }
-
-  Future<void> showAiChat({
-    Rect? selectionRect,
-    String draftScreen = 'reader',
-    String? content,
-    String? sourceText,
-    String? sourceContext,
-    bool selectionRequest = false,
-    bool webSearch = false,
-    String? skillId,
-    bool sendImmediate = false,
-    bool newConversation = false,
-    bool forcePopup = false,
-  }) async {
-    stopAutoScroll();
-    _aiDraftScreen = draftScreen;
-    List<AiQuickPromptChip> quickPrompts = _getAiQuickPromptChips();
-
-    // Determine display mode
-    final displayMode = Prefs().aiChatDisplayMode;
-    final screenWidth = MediaQuery.sizeOf(navigatorKey.currentContext!).width;
-
-    bool shouldShowAsPopup = false;
-
-    switch (displayMode) {
-      case AiChatDisplayMode.adaptive:
-        // Show as popup if width < 600
-        shouldShowAsPopup = screenWidth < 600;
-        break;
-      case AiChatDisplayMode.popup:
-        // Always show as popup
-        shouldShowAsPopup = true;
-        break;
-      case AiChatDisplayMode.split:
-        // Always show as split screen
-        shouldShowAsPopup = false;
-        break;
-    }
-
-    shouldShowAsPopup = shouldShowAsPopup || forcePopup;
-    if (shouldShowAsPopup) {
-      // A shared GlobalKey must not be mounted in both the split panel and
-      // popup. Dispose the panel (and cancel its stream) before reusing it.
-      if (_aiChat != null) {
-        _closeAiChat();
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) return;
-      }
-      await showReaderPopup(navigatorKey.currentContext!,
-          compactChrome: true,
-          dimContent: true,
-          allowWindowAdjustment: true,
-          selectionRect: selectionRect,
-          adjustableBarrierColor: Colors.transparent,
-          initialHeightFraction: selectionRect == null ? 0.8 : 0.45,
-          builder: (context) => AiChatStream(
-                key: aiChatKey,
-                scope: AiChatScope.reader,
-                draftScreen: draftScreen,
-                initialMessage: content,
-                initialSourceText: sourceText,
-                initialSourceContext: sourceContext,
-                initialSelectionRequest: selectionRequest,
-                initialWebSearch: webSearch,
-                initialSkillId: skillId,
-                newConversation: newConversation,
-                sendImmediate: sendImmediate,
-                quickPromptChips: quickPrompts,
-                quickPromptChipsBuilder: _getAiQuickPromptChips,
-              ));
-      _restoreReaderFocusAfterPanel();
-    } else {
-      final existingChat = aiChatKey.currentState;
-      setState(() {
-        final maxWidth = _aiChatMaxWidth(navigatorKey.currentContext!);
-        final maxHeight = _aiChatMaxHeight(navigatorKey.currentContext!);
-        _aiChatWidth = _aiChatWidth.clamp(_aiChatMinWidth, maxWidth);
-        _aiChatHeight = _aiChatHeight.clamp(_aiChatMinHeight, maxHeight);
-        _aiChat = Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: AiChatStream(
-                key: aiChatKey,
-                scope: AiChatScope.reader,
-                draftScreen: draftScreen,
-                initialMessage: content,
-                initialSourceText: sourceText,
-                initialSourceContext: sourceContext,
-                initialSelectionRequest: selectionRequest,
-                initialWebSearch: webSearch,
-                initialSkillId: skillId,
-                newConversation: newConversation,
-                sendImmediate: existingChat == null && sendImmediate,
-                quickPromptChips: quickPrompts,
-                quickPromptChipsBuilder: _getAiQuickPromptChips,
-                trailing: _buildAiChatTrailing(navigatorKey.currentContext!),
-              ),
-            ),
-          ],
-        );
-      });
-      if (existingChat != null && (newConversation || sendImmediate)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || aiChatKey.currentState != existingChat) return;
-          existingChat.beginSelectionQuestion(
-              message: content ?? '',
-              sourceText: sourceText ?? content ?? '',
-              sourceContext: sourceContext,
-              selectionRequest: selectionRequest,
-              webSearch: webSearch,
-              skillId: skillId,
-              sendImmediate: sendImmediate);
-        });
-      }
-    }
+    _restoreReaderFocusAfterPanel();
   }
 
   void updateState() {
@@ -2000,40 +1665,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       }
     }
 
-    var aiButton = IconButton(
-      tooltip: L10n.of(context).aiChat,
-      icon: const Icon(Icons.auto_awesome),
-      onPressed: () async {
-        if (isReflowActive) {
-          await reflowReader?.readerAction('ai');
-          return;
-        }
-        // Determine if should show as split based on display mode
-        final displayMode = Prefs().aiChatDisplayMode;
-        final screenWidth = MediaQuery.sizeOf(context).width;
-
-        bool shouldShowAsSplit = false;
-        switch (displayMode) {
-          case AiChatDisplayMode.adaptive:
-            shouldShowAsSplit = screenWidth >= 600;
-            break;
-          case AiChatDisplayMode.split:
-            shouldShowAsSplit = true;
-            break;
-          case AiChatDisplayMode.popup:
-            shouldShowAsSplit = false;
-            break;
-        }
-
-        if (shouldShowAsSplit && _aiChat != null) {
-          _closeAiChat();
-          return;
-        }
-
-        showOrHideAppBarAndBottomBar(false);
-        showAiChat();
-      },
-    );
     final menuBarColor = Theme.of(context).appBarTheme.backgroundColor ??
         Theme.of(context).colorScheme.surface;
     Offstage controller = Offstage(
@@ -2079,7 +1710,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                           _changingQuickMark
                                               ? null
                                               : _toggleQuickMark,
-                                      ReaderTopAction.ai: aiButton.onPressed,
                                       ReaderTopAction.translation:
                                           translationHandler,
                                       ReaderTopAction.classical: () =>
@@ -2102,8 +1732,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                                 onPressed: _changingQuickMark
                                                     ? null
                                                     : _toggleQuickMark),
-                                      if (EnvVar.enableAIFeature)
-                                        ReaderTopAction.ai: aiButton,
                                       ReaderTopAction.translation:
                                           TranslationToolbarAction(
                                         mode: isReflowActive
@@ -2358,9 +1986,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
               body: Stack(
                 children: [
                   AxisFlex(
-                    axis: Prefs().aiPanelPosition == AiPanelPositionEnum.right
-                        ? Axis.horizontal
-                        : Axis.vertical,
+                    axis: Axis.horizontal,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
@@ -2397,7 +2023,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                         (!isReflowReading ||
                                             isComparingDocument) &&
                                         bottomBarOffstage &&
-                                        _aiChat == null)
+                                        true)
                                       Positioned.fill(
                                         child: PdfZoomToolbar(
                                           zoom: documentPlayer!.pdfZoom,
@@ -2423,7 +2049,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                               isReflowActive)
                                             _quickMarkExitToolbar(),
                                           if (bottomBarOffstage &&
-                                              _aiChat == null)
+                                              true)
                                             Positioned.fill(
                                                 child: TtsQuickToolbar(
                                               floating: true,
@@ -2446,122 +2072,23 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                         ]))
                                       : null,
                                 ),
-                                if (_isResizingAiChat)
-                                  SizedBox.expand(
-                                    child: Container(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surface
-                                          .withAlpha(1),
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
                         ),
                       ),
-                      if (_aiChat != null)
-                        GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onHorizontalDragStart: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (details) {
-                                  _beginAiChatResize(details.globalPosition.dx);
-                                }
-                              : null,
-                          onHorizontalDragUpdate: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (details) {
-                                  _applyAiChatResizeDelta(
-                                    details.delta.dx,
-                                    context,
-                                  );
-                                }
-                              : null,
-                          onHorizontalDragEnd: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (_) {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onHorizontalDragCancel: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? () {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onVerticalDragStart: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (details) {
-                                  _beginAiChatResizeVertical(
-                                      details.globalPosition.dy);
-                                }
-                              : null,
-                          onVerticalDragUpdate: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (details) {
-                                  _applyAiChatResizeDeltaVertical(
-                                    details.delta.dy,
-                                    context,
-                                  );
-                                }
-                              : null,
-                          onVerticalDragEnd: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (_) {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onVerticalDragCancel: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? () {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          child: MouseRegion(
-                            cursor: Prefs().aiPanelPosition ==
-                                    AiPanelPositionEnum.right
-                                ? SystemMouseCursors.resizeColumn
-                                : SystemMouseCursors.resizeRow,
-                            child: Prefs().aiPanelPosition ==
-                                    AiPanelPositionEnum.right
-                                ? VerticalDivider(
-                                    width: 2,
-                                    thickness: 1,
-                                  )
-                                : Divider(
-                                    height: 2,
-                                    thickness: 1,
-                                  ),
-                          ),
-                        ),
-                      if (_aiChat != null)
-                        SizedBox(
-                          key: const ValueKey('ai-chat-panel'),
-                          width: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? _aiChatWidth
-                              : null,
-                          height: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? _aiChatHeight
-                              : null,
-                          child: _aiChat,
-                        )
                     ],
                   ),
                   ReaderMenuAppearance.wrap(context, controller),
                   if ((!isReflowReading || isReflowActive) &&
                       !documentMenu &&
-                      bottomBarOffstage &&
-                      _aiChat == null)
+                      bottomBarOffstage)
                     Positioned.fill(child: _autoScrollToolbar()),
                   // Paint controls above the book without changing WebView
                   // dimensions, pagination or reader margins.
                   if (!documentMenu &&
                       !isReflowReading &&
-                      bottomBarOffstage &&
-                      _aiChat == null)
+                      bottomBarOffstage)
                     Positioned.fill(
                       child: TtsQuickToolbar(
                         floating: true,

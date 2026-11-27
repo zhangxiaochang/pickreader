@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:modu_reader/models/storege_info_model.dart';
-import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ocr/ocr_model_store.dart';
 import 'package:modu_reader/providers/font_list.dart';
 import 'package:modu_reader/utils/get_path/databases_path.dart';
@@ -17,9 +16,6 @@ part 'storage_info.g.dart';
 class StorageInfo extends _$StorageInfo {
   @override
   Future<StorageInfoModel> build() async {
-    // An upgraded user can open Storage before ever opening AI history. Resolve
-    // the legacy copy first so existing conversations are not reported as 0 B.
-    await AiHistoryStore.migrateLegacyHistory();
     return StorageInfoModel(
       databaseSize: await calculatePathSize(await getAnxDataBasesDir()),
       booksSize: await calculatePathSize(getFileDir()),
@@ -41,7 +37,6 @@ class StorageInfo extends _$StorageInfo {
   Future<bool> clearCache() async {
     try {
       // Abort cleanup if migration fails; conversations are not disposable cache.
-      await AiHistoryStore.migrateLegacyHistory();
       final cacheDir = await getAnxCacheDir();
       if (!cacheDir.existsSync()) {
         return true;

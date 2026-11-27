@@ -39,7 +39,6 @@ languageTranslationPrefetchPages classicalTranslationPrefetchPages languageTrans
   'webdav':
       '''webdavInfo s3Info syncProtocol autoSync onlySyncWhenWifi syncCompletedToast
 syncPreviewBeforeSync readingTimedSync readingSyncMinutes''',
-  'remote-library-webdav': 'remoteLibraryConnection remoteLibraryViewOptions',
   'notes': '''quickMarkShowMenu autoMarkSelection annotationType annotationColor
 notesViewSortField notesViewSortDirection notesExportSortField notesExportSortDirection
 notesExportMergeChapters excerptShareTemplate excerptShareColorIndex excerptShareBgimgIndex''',

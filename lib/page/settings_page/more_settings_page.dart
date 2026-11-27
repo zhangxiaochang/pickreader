@@ -2,7 +2,6 @@ import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
-import 'package:modu_reader/page/settings_page/ai.dart';
 import 'package:modu_reader/page/settings_page/advanced.dart';
 import 'package:modu_reader/page/settings_page/appearance.dart';
 import 'package:modu_reader/page/settings_page/developer/developer_options_page.dart';
@@ -11,12 +10,10 @@ import 'package:modu_reader/page/settings_page/experimental.dart';
 import 'package:modu_reader/page/settings_page/reading.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 import 'package:modu_reader/page/settings_page/sync.dart';
-import 'package:modu_reader/page/settings_page/remote_library.dart';
 import 'package:modu_reader/page/settings_page/translate.dart';
 import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
 import 'package:modu_reader/page/settings_page/models.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
-import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/widgets/settings/about.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:flutter/material.dart';
@@ -129,30 +126,18 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 "subtitles": [
                   ModuStrings.text(
                       context,
-                      '按钮开关 · 排序 · 选词搜索 · 自定义字典 · AI 划词模板',
-                      'Actions · Order · Selection search · Dictionaries · AI templates')
+                      '按钮开关 · 排序',
+                      'Actions · Order')
                 ],
               },
-              if (EnvVar.enableAIFeature)
-                {
-                  "title": L10n.of(context).settingsAi,
-                  "icon": Icons.auto_awesome,
-                  "sections": const AISettings(),
-                  "subtitles": [
-                    L10n.of(context).settingsAiServices,
-                    ModuStrings.text(
-                        context, '模型参数、显示与工具', 'Models, display and tools'),
-                    ModuStrings.text(context, 'AI 阅读技能', 'AI Reading Skills'),
-                  ],
-                },
               {
                 "title": ModuStrings.text(
                     context, '离线本地模型设置', 'Offline local model settings'),
                 "icon": Icons.hub_outlined,
                 "sections": const ModelSettings(),
                 "subtitles": [
-                  ModuStrings.text(context, '向量模型 · OCR 模型 · 下载来源',
-                      'Vector models · OCR models · Download sources'),
+                  ModuStrings.text(context, 'OCR 模型 · 下载来源',
+                      'OCR models · Download sources'),
                 ],
               },
               {
@@ -172,16 +157,6 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                   L10n.of(context).settingsSyncWebdav,
                   ModuStrings.text(context, '数据库备份', 'Database backup'),
                   ModuStrings.text(context, '全局设置备份', 'Global settings backup'),
-                ],
-              },
-              {
-                "title": ModuStrings.text(
-                    context, '远程书库设置', 'Remote library settings'),
-                "icon": Icons.folder_shared_outlined,
-                "sections": const RemoteLibrarySettings(),
-                "subtitles": [
-                  ModuStrings.text(
-                      context, '远程文件浏览与书籍下载', 'Browse and download books')
                 ],
               },
               {

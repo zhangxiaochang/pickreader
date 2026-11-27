@@ -6,18 +6,14 @@ import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/models/selection_search.dart';
 import 'package:modu_reader/models/selection_toolbar.dart';
-import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/local_data/backup_safety.dart';
 import 'package:modu_reader/service/config_transfer/config_transfer_codec.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:modu_reader/service/config_transfer/settings_config_transfer.dart';
 import 'package:modu_reader/service/config_transfer/tts_config_transfer.dart';
-import 'package:modu_reader/service/config_transfer/library_config_transfer.dart';
 import 'package:modu_reader/service/config_transfer/settings_modules.dart';
 import 'package:modu_reader/service/config_transfer/settings_value_validation.dart';
-import 'package:modu_reader/enums/ai_prompts.dart';
-import 'package:modu_reader/service/ai/reading_prompt_overrides.dart';
 
 /// Portable preferences only. Never restore databases, per-book IDs, migration
 /// flags, storage paths, permissions, window geometry or device-local assets.
@@ -60,7 +56,7 @@ userPrompts readAnySkillStates readAnySkillPrompts pageTurnMode customPageTurnCo
 readingInfo onlineTtsService sortField sortOrder notesViewSortField notesViewSortDirection notesExportSortField
 notesExportSortDirection excerptShareTemplate writingMode translationMode httpProxyHost httpProxyTestUrl
 customCSS customCssProfiles customCssDefaultIndices textAlignment bgimgFit aiPanelPosition codeHighlightTheme aiChatDisplayMode
-webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions selectionSearchSettings selectionToolbar readerShortcuts bgimg pluginState ttsRoleConfig themePresetId customThemePresets themePresetOverrides'''
+webdavInfo s3Info syncProtocol selectionSearchSettings selectionToolbar readerShortcuts bgimg pluginState ttsRoleConfig themePresetId customThemePresets themePresetOverrides'''
             .split(RegExp(r'\s+')))
       key: 'string',
     'statisticsDashboardTiles': 'stringList',
@@ -119,10 +115,6 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
       ..removeWhere((k, _) =>
           !['alignment', 'selectedMode', 'blur', 'opacity'].contains(k));
     values['bgimg'] = {'type': 'string', 'value': jsonEncode(background)};
-    for (final prompt in AiPrompts.values) {
-      values.putIfAbsent(
-          'aiPrompt_${prompt.name}', () => {'type': 'reset', 'value': null});
-    }
     for (final service in TtsConfigTransfer.services) {
       values.putIfAbsent(
           'ttsVoiceModel_$service', () => {'type': 'reset', 'value': null});
@@ -268,18 +260,6 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
     final raw = <String, dynamic>{};
     switch (type) {
       case 'ai':
-        final ai = AiConfigTransfer.parse(data);
-        raw.addAll({
-          'aiProviders':
-              jsonEncode(ai.providers.map((p) => p.toJson()).toList()),
-          'selectedAiService': ai.selectedProviderId,
-          'aiTemperature': ai.temperature,
-          'aiMaxTokens': ai.maxTokens,
-          'aiContextTurns': ai.contextTurns,
-          if (ai.rpm != null) 'aiRpm': ai.rpm,
-          if (ai.translationProviderId != null)
-            'translationAiService': ai.translationProviderId
-        });
         break;
       case 'tts':
         final tts = TtsConfigTransfer.validate(data);
@@ -307,13 +287,6 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
         });
         break;
       case 'remote-library-webdav':
-        final library = LibraryConfigTransfer.parse(data);
-        raw['remoteLibraryConnection'] = jsonEncode({
-          'url': library.url,
-          'username': library.username,
-          'password': library.password,
-          'allowHttp': library.allowHttp
-        });
         break;
       default:
         throw const FormatException(
@@ -360,7 +333,10 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
     final raw = file['preferences'];
     if (raw is! Map) throw const FormatException('设置格式无效 / Invalid settings');
     final values = Map<String, dynamic>.from(raw)
-      ..removeWhere((key, _) => retiredEmbeddingPreferenceKeys.contains(key));
+      ..removeWhere((key, _) =>
+          retiredEmbeddingPreferenceKeys.contains(key) ||
+          key == 'remoteLibraryConnection' ||
+          key == 'remoteLibraryViewOptions');
     if (file['version'] == 1 && values.values.any(_isReset)) {
       throw const FormatException('Defaults require settings format 2');
     }
@@ -375,6 +351,10 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
     });
     for (final entry in values.entries) {
       if (entry.key == prefsBackupVersionKey) continue;
+      if (entry.key == 'remoteLibraryConnection' ||
+          entry.key == 'remoteLibraryViewOptions') {
+        continue;
+      }
       if (_isReset(entry.value)) {
         if (_type(entry.key) == null ||
             isCredentialPreference(entry.key) ||
@@ -424,9 +404,6 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
           throw const FormatException('Invalid theme color');
         }
       }
-      if (entry.key == 'remoteLibraryConnection') {
-        LibraryConnectionStore.decode(value);
-      }
       final range = switch (entry.key) {
         'ttsVolume' => (0.0, 1.0),
         'ttsRate' => (0.0, 4.0),
@@ -446,7 +423,10 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
   /// stay untouched. Roll back on a write error. Does not initiate network work.
   static Future<void> apply(Prefs prefs, Map<String, dynamic> values) async {
     values = Map.of(values)
-      ..removeWhere((key, _) => retiredEmbeddingPreferenceKeys.contains(key));
+      ..removeWhere((key, _) =>
+          retiredEmbeddingPreferenceKeys.contains(key) ||
+          key == 'remoteLibraryConnection' ||
+          key == 'remoteLibraryViewOptions');
     validate(values);
     final pending = <String, Object?>{};
     for (final entry in values.entries) {
@@ -501,7 +481,7 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
       }
       pending[entry.key] = entry.value['type'] == 'double'
           ? (value as num).toDouble()
-          : readingPromptOverride(entry.key, value);
+          : value;
     }
     // Credentials may move but sync must be re-enabled on this device manually.
     if (disablesSync(values)) {

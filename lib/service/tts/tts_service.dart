@@ -1,7 +1,6 @@
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/service/registry/host_registry.dart';
 import 'package:modu_reader/service/tts/edge_tts_backend.dart';
-import 'package:modu_reader/service/tts/openai_tts_backend.dart';
 import 'package:modu_reader/service/tts/readany_compatible_tts_backend.dart';
 import 'package:modu_reader/service/tts/tts_service_provider.dart';
 import 'package:flutter/material.dart';
@@ -15,8 +14,7 @@ enum TtsService {
   system,
   edge,
   dashscope,
-  xiaomi,
-  openai;
+  xiaomi;
 
   /// Get the provider for this TTS service.
   TtsServiceProvider get provider => TtsRegistry.current.providerFor(name);
@@ -124,14 +122,13 @@ class TtsRegistry {
         'edge',
         'dashscope',
         'xiaomi',
-        'openai',
       ];
 
   static final List<TtsProviderEntry> _builtIn = [
     TtsProviderEntry(
       id: 'system',
       // Retired providers an older installation may still have stored.
-      aliases: ['aliyun', 'azure'],
+      aliases: ['aliyun', 'azure', 'openai'],
       isOnline: false,
       configurable: false,
       builder: SystemTtsProvider.new,
@@ -139,7 +136,6 @@ class TtsRegistry {
     TtsProviderEntry(id: 'edge', builder: EdgeTtsProvider.new),
     TtsProviderEntry(id: 'dashscope', builder: DashScopeTtsProvider.new),
     TtsProviderEntry(id: 'xiaomi', builder: XiaomiMimoTtsProvider.new),
-    TtsProviderEntry(id: 'openai', builder: OpenAiTtsProvider.new),
   ];
 }
 

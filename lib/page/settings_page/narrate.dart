@@ -20,7 +20,6 @@ import 'package:modu_reader/widgets/common/anx_button.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/settings/service_config_form.dart';
 import 'package:modu_reader/widgets/settings/mimo_voice_settings.dart';
-import 'package:modu_reader/widgets/settings/openai_voice_settings.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/tts_buffer_settings.dart';
 import 'package:modu_reader/widgets/settings/tts_role_settings.dart';
@@ -675,10 +674,6 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                       'System speech (unavailable)')))),
           const DropdownMenuItem(value: 'dashscope', child: Text('DashScope')),
           const DropdownMenuItem(value: 'xiaomi', child: Text('Xiaomi MiMo')),
-          DropdownMenuItem(
-              value: 'openai',
-              child: Text(
-                  ModuStrings.text(context, 'OpenAI 兼容', 'OpenAI compatible'))),
         ],
         onChanged: (value) async {
           if (value != null && value != currentServiceId) {
@@ -710,7 +705,6 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
     ref.watch(onlineTtsConfigProvider(serviceId));
     final config = _configDrafts[serviceId] ?? provider.getConfig();
     final isMimo = service == tts_svc.TtsService.xiaomi;
-    final isOpenAi = service == tts_svc.TtsService.openai;
     void updateDraft(Map<String, dynamic> newConfig) {
       setState(() => _configDrafts[serviceId] = Map.from(newConfig));
     }
@@ -726,23 +720,13 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                     .where((item) => !const {'model', 'voice', 'stylePrompt'}
                         .contains(item.key))
                     .toList()
-                : isOpenAi
-                    ? configItems
-                        .where((item) => item.key != 'instructions')
-                        .toList()
-                    : configItems,
+                : configItems,
             initialConfig: config,
             onConfigChanged: updateDraft,
           ),
           if (isMimo)
             MimoVoiceSettings(
               key: ValueKey('mimo-config-$_configRevision'),
-              config: config,
-              onChanged: updateDraft,
-            ),
-          if (isOpenAi)
-            OpenAiVoiceSettings(
-              key: ValueKey('openai-voice-config-$_configRevision'),
               config: config,
               onChanged: updateDraft,
             ),

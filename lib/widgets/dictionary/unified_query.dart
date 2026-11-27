@@ -1,21 +1,10 @@
 import 'package:modu_reader/widgets/reading_page/reader_menu_appearance.dart';
-import 'dart:async';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
-import 'package:modu_reader/models/selection_toolbar.dart';
 import 'package:modu_reader/models/unified_query.dart';
-import 'package:modu_reader/providers/ai_chat.dart';
-import 'package:modu_reader/service/ai/dictionary_web_search.dart';
-import 'package:modu_reader/widgets/ai/ai_chat_stream.dart';
-import 'package:modu_reader/widgets/ai/reading_skill_chips.dart';
 import 'package:modu_reader/widgets/context_menu/translation_menu.dart';
-import 'package:modu_reader/widgets/dictionary/dictionary_lookup.dart';
 import 'package:modu_reader/widgets/dictionary/unified_query_settings.dart';
-import 'package:modu_reader/widgets/reading_page/selection_search_browser.dart';
-import 'package:modu_reader/utils/env_var.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class UnifiedQuery extends StatefulWidget {
   const UnifiedQuery(
@@ -68,101 +57,20 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
         MaterialPageRoute<bool>(
             builder: (_) => UnifiedQuerySettings(section: section)));
     if (!mounted) return;
-    // Preserve ongoing chat and unsent drafts. New prompt/context/auto-send
-    // preferences apply to the next query, not an already composed question.
     setState(() {
       prefs = UnifiedQueryPreferences.load(Prefs().prefs);
-      for (final s in [
-        QuerySection.dictionary,
-        QuerySection.translation,
-        QuerySection.encyclopedia,
-        QuerySection.web
-      ]) {
+      for (final s in QuerySection.comprehensive) {
         if (section == null || section == s) panels.remove(s);
       }
     });
   }
 
-  SelectionToolbarItem template(String id) =>
-      Prefs().selectionToolbar.items.where((i) => i.id == id).firstOrNull ??
-      SelectionToolbarConfig.templateItems.singleWhere((i) => i.id == id);
-
   Widget panel(QuerySection section) {
     if (widget.panelBuilder != null) {
       return widget.panelBuilder!(section, query);
     }
-    switch (section) {
-      case QuerySection.dictionary:
-        return DictionaryLookup(word: query, embedded: true);
-      case QuerySection.encyclopedia:
-        return _Encyclopedia(
-            query: query, wikipedia: prefs.wikipedia, baidu: prefs.baiduLink);
-      case QuerySection.translation:
-        return TranslationMenu(
-            content: query, contextText: sourceContext, embedded: true);
-      case QuerySection.web:
-        return _StartLookup(
-            label: t('联网搜索', 'Search online'),
-            notice: t('仅将查询词发送给所选搜索引擎。',
-                'Sends only the query to the selected search engine.'),
-            builder: () => SelectionSearchBrowser(text: query));
-      case QuerySection.knowledge:
-      case QuerySection.classical:
-      case QuerySection.book:
-        if (!EnvVar.enableAIFeature) {
-          return Center(
-              child:
-                  Text(t('当前版本未启用 AI。', 'AI is unavailable in this edition.')));
-        }
-        final book = section == QuerySection.book;
-        final item = template(section == QuerySection.classical
-            ? 'custom-preset-classical-chinese'
-            : 'custom-preset-dictionary');
-        final override = section == QuerySection.classical
-            ? prefs.classicalPrompt
-            : prefs.knowledgePrompt;
-        final command =
-            override.isEmpty ? item : item.copyWith(prompt: override);
-        final prompt = command.promptForSelection(query,
-            locale: Localizations.localeOf(context));
-        // Each tab owns its conversation; switching tabs never clears another
-        // chat or mixes classical translation into the reader's existing AI.
-        return ProviderScope(
-            overrides: [
-              aiChatProvider(AiChatScope.reader).overrideWith(AiChat.new),
-              aiChatProvider(AiChatScope.knowledge).overrideWith(AiChat.new),
-              aiChatProvider(AiChatScope.selection).overrideWith(AiChat.new),
-            ],
-            child: AiChatStream(
-                scope: section == QuerySection.knowledge
-                    ? AiChatScope.knowledge
-                    : AiChatScope.reader,
-                title: label(section),
-                embedded: true,
-                inlineResults: section == QuerySection.knowledge,
-                showSkillControls: section != QuerySection.classical,
-                initialDraftOnly: book ? null : prefs.manualAi,
-                draftScreen: 'lookup.${section.name}',
-                initialMessage: book
-                    ? query
-                    : (override.isNotEmpty && !override.contains('{selection}')
-                        ? '$prompt\n\n${t('选文', 'Selection')}: $query'
-                        : prompt),
-                initialSourceText: query,
-                initialSourceContext: sourceContext,
-                initialSelectionRequest: !book,
-                initialSkillId: book ? null : command.skillId,
-                newConversation: true,
-                sendImmediate: !book,
-                quickPromptChips: book
-                    ? configuredReadingSkillChips(
-                        Localizations.localeOf(context))
-                    : const [],
-                quickPromptChipsBuilder: book
-                    ? () => configuredReadingSkillChips(
-                        Localizations.localeOf(context))
-                    : null));
-    }
+    return TranslationMenu(
+        content: query, contextText: sourceContext, embedded: true);
   }
 
   @override
@@ -235,8 +143,7 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.close)),
           ]),
-          if (tab != QuerySection.book)
-            Padding(
+          Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 child: TextField(
@@ -257,8 +164,7 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
                         suffixIcon: IconButton(
                             onPressed: search,
                             icon: const Icon(Icons.search))))),
-          if (sourceContext?.trim().isNotEmpty == true &&
-              tab != QuerySection.book)
+          if (sourceContext?.trim().isNotEmpty == true)
             Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
                 child: Align(
@@ -343,31 +249,7 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
                                                 height: 48,
                                                 child: Row(children: [
                                                   const SizedBox(width: 12),
-                                                  Icon(
-                                                      switch (s) {
-                                                        QuerySection
-                                                              .dictionary =>
-                                                          Icons
-                                                              .menu_book_outlined,
-                                                        QuerySection
-                                                              .encyclopedia =>
-                                                          Icons
-                                                              .local_library_outlined,
-                                                        QuerySection
-                                                              .translation =>
-                                                          Icons.translate,
-                                                        QuerySection
-                                                              .knowledge =>
-                                                          Icons
-                                                              .auto_awesome_outlined,
-                                                        QuerySection
-                                                              .classical =>
-                                                          Icons.history_edu,
-                                                        QuerySection.book => Icons
-                                                            .chat_bubble_outline,
-                                                        QuerySection.web =>
-                                                          Icons.public,
-                                                      },
+                                                  Icon(Icons.translate,
                                                       size: 18,
                                                       color: Theme.of(context)
                                                           .colorScheme
@@ -409,124 +291,4 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
           })),
         ]));
   }
-}
-
-class _StartLookup extends StatefulWidget {
-  const _StartLookup(
-      {required this.label, required this.notice, required this.builder});
-  final String label, notice;
-  final Widget Function() builder;
-  @override
-  State<_StartLookup> createState() => _StartLookupState();
-}
-
-class _StartLookupState extends State<_StartLookup> {
-  Widget? content;
-  @override
-  Widget build(BuildContext context) =>
-      content ??
-      Center(
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(widget.notice),
-                const SizedBox(height: 12),
-                FilledButton(
-                    onPressed: () => setState(() => content = widget.builder()),
-                    child: Text(widget.label)),
-              ])));
-}
-
-class _Encyclopedia extends StatefulWidget {
-  const _Encyclopedia(
-      {required this.query, required this.wikipedia, required this.baidu});
-  final String query;
-  final bool wikipedia, baidu;
-  @override
-  State<_Encyclopedia> createState() => _EncyclopediaState();
-}
-
-class _EncyclopediaState extends State<_Encyclopedia> {
-  final cancel = Completer<void>();
-  DictionarySearchResult? result;
-  bool busy = false;
-  String t(String zh, String en) => ModuStrings.text(context, zh, en);
-  @override
-  void initState() {
-    super.initState();
-    if (widget.wikipedia) search();
-  }
-
-  @override
-  void dispose() {
-    cancel.complete();
-    super.dispose();
-  }
-
-  Future<void> search() async {
-    setState(() => busy = true);
-    final next = await DictionaryWebSearch().search(widget.query,
-        cancelled: cancel.future, sites: const {'wikipedia'});
-    if (mounted) {
-      setState(() {
-        result = next;
-        busy = false;
-      });
-    }
-  }
-
-  Future<void> open(Uri uri) async {
-    try {
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {}
-    if (mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(t('无法打开链接', 'Could not open link'))));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.wikipedia) ...[
-              TextButton(
-                  onPressed: busy ? null : search,
-                  child: Text(busy
-                      ? t('查询中…', 'Looking up…')
-                      : t('查询百科', 'Look up encyclopedia'))),
-            ],
-            if (result != null && result!.hits.isEmpty)
-              Text(result!.hasFailures
-                  ? t('百科暂时不可用，请重试。', 'Encyclopedia unavailable. Please retry.')
-                  : t('未找到匹配词条。', 'No matching entry.')),
-            for (final hit in result?.hits ?? <DictionarySearchHit>[]) ...[
-              Text(hit.title, style: Theme.of(context).textTheme.titleMedium),
-              SelectableText(hit.snippet),
-              Text(t('来源：维基百科贡献者 · 摘录',
-                  'Source: Wikipedia contributors · excerpt')),
-              Wrap(children: [
-                TextButton(
-                    onPressed: () => open(hit.url),
-                    child: Text(t('原词条 / 贡献者', 'Original / contributors'))),
-                TextButton(
-                    onPressed: () => open(Uri.parse(
-                        'https://creativecommons.org/licenses/by-sa/4.0/')),
-                    child: const Text('CC BY-SA 4.0')),
-              ]),
-              const Divider(),
-            ],
-            if (widget.baidu)
-              TextButton.icon(
-                  icon: const Icon(Icons.open_in_new),
-                  onPressed: () => open(Uri.https('baike.baidu.com',
-                      '/search/word', {'word': widget.query})),
-                  label: Text(t('在百度百科原站查询', 'Search Baidu Baike website'))),
-            if (!widget.wikipedia && !widget.baidu)
-              Text(t(
-                  '请在百科设置中启用来源。', 'Enable sources in encyclopedia settings.')),
-          ]));
 }
