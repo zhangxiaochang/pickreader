@@ -7,6 +7,10 @@ on:
         description: 'Only run the isolated Windows reader diagnostic (no packages or release)'
         default: false
         type: boolean
+      appimage_smoke_run_id:
+        description: 'Test the AppImage from this repository workflow run ID'
+        default: ''
+        type: string
       targets:
         description: 'all or comma-separated targets (linux-x64,linux-arm64,windows-x64,windows-arm64,macos-x64,macos-arm64,android,ios,harmony)'
         default: all
@@ -30,15 +34,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: modu-packages-${{ github.ref }}-${{ github.sha }}-${{ inputs.targets || 'all' }}
+  group: modu-packages-${{ github.ref }}-${{ github.sha }}-${{ inputs.appimage_smoke_run_id || inputs.targets || 'all' }}
   cancel-in-progress: false
 
 jobs:
   reader_diagnostic:
-    if: inputs.reader_diagnostic == true
+    if: inputs.reader_diagnostic == true && !inputs.appimage_smoke_run_id
     uses: ./.github/workflows/windows-reader-diagnostic.yml
   targets:
-    if: inputs.reader_diagnostic != true
+    if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
     runs-on: ubuntu-24.04
     outputs:
       desktop: ${{ steps.matrix.outputs.desktop }}
@@ -55,11 +59,11 @@ jobs:
         run: node scripts/release/matrix.mjs
 
   quality:
-    if: inputs.reader_diagnostic != true
+    if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
     uses: ./.github/workflows/pr-check.yml
 
   models:
-    if: inputs.reader_diagnostic != true
+    if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +90,7 @@ jobs:
     name: ${{ matrix.appimage && 'linux-x64-appimage' || format('{0}-{1}', matrix.platform, matrix.arch) }}
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.appimage && 300 || 90 }}
     defaults:
       run:
         shell: bash
@@ -96,14 +100,23 @@ jobs:
         run: |
           apt-get update
           apt-get install -y ca-certificates curl git unzip xz-utils zip sudo python3 python-is-python3 desktop-file-utils patchelf
-      - name: Arch Linux native toolchain and WPEPlatform
+      - name: Ubuntu 24.04 AppImage build dependencies
         if: matrix.appimage == true
         run: |
-          pacman -Syu --noconfirm --needed base-devel clang cmake ninja pkgconf \
-            ca-certificates curl git unzip xz zip python desktop-file-utils patchelf squashfs-tools \
-            gtk3 glib2-devel wpewebkit libepoxy libsecret jsoncpp sqlite \
-            gstreamer gst-plugins-base gst-plugins-good libpulse alsa-lib
-          pkg-config --exists wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential clang clang-18 lld-18 cmake ninja-build pkg-config ccache bison flex gperf ruby perl \
+            ca-certificates curl git unzip xz-utils zip python3 python-is-python3 python3-packaging \
+            gettext unifdef bubblewrap xdg-dbus-proxy desktop-file-utils patchelf squashfs-tools \
+            libseccomp-dev libglib2.0-dev libharfbuzz-dev libicu-dev libjpeg-dev libepoxy-dev \
+            libgcrypt20-dev libsoup-3.0-dev libtasn1-6-dev libxkbcommon-dev libxml2-dev \
+            libxml2-utils libpng-dev libsqlite3-dev libwebp-dev zlib1g-dev libfreetype-dev libwoff-dev libxslt1-dev \
+            libatk1.0-dev libatk-bridge2.0-dev libatspi2.0-dev flite1-dev libjxl-dev libhyphen-dev \
+            libavif-dev libsystemd-dev liblcms2-dev libenchant-2-dev libdrm-dev libgbm-dev \
+            libwayland-dev wayland-protocols libmanette-0.2-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+            libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev libasound2-dev libpulse-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -163,9 +176,34 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs
           npm ci --prefix assets/foliate-js
           (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
-      - name: Use the WPEPlatform-only WebView build on Arch
+      - name: Cache the Ubuntu AppImage WebKit build
         if: matrix.appimage == true
-        run: python3 scripts/release/prepare_arch_webview.py
+        id: appimage-webkit
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/modu-wpe
+          key: appimage-wpe-ubuntu24-x64-${{ hashFiles('scripts/release/build_appimage_wpe.py', 'scripts/release/*appimage*.patch') }}
+      - name: Build the pinned WebKit runtime on Ubuntu 24.04
+        if: matrix.appimage == true && steps.appimage-webkit.outputs.cache-hit != 'true'
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: python scripts/release/build_appimage_wpe.py /opt/modu-wpe --jobs 3
+      - name: Save the verified WebKit build
+        if: matrix.appimage == true && steps.appimage-webkit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/modu-wpe
+          key: ${{ steps.appimage-webkit.outputs.cache-primary-key }}
+      - name: Use the same WPE runtime for building and packaging the AppImage
+        if: matrix.appimage == true
+        run: |
+          export PKG_CONFIG_PATH=/opt/modu-wpe/lib/pkgconfig
+          pkg-config --exists wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "MODU_APPIMAGE_WPE_PREFIX=/opt/modu-wpe" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=/opt/modu-wpe/lib" >> "$GITHUB_ENV"
+          python3 scripts/release/prepare_appimage_webview.py
       - name: Verify downloaded model native inference on macOS
         if: matrix.platform == 'macos' && matrix.arch == 'arm64'
         run: |
@@ -269,12 +307,30 @@ jobs:
           retention-days: 14
 
   linux_appimage_smoke:
-    name: AppImage reader on Arch Linux
-    if: needs.targets.outputs.linux_appimage == 'true'
+    name: AppImage reader on ${{ matrix.distribution }}
+    if: >-
+      always() && !cancelled() &&
+      (inputs.appimage_smoke_run_id ||
+        (needs.targets.outputs.linux_appimage == 'true' && needs.desktop.result == 'success'))
     needs: [targets, desktop]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distribution: 'Ubuntu 24.04', runner: 'ubuntu-24.04', ubuntu_version: '24.04' }
+          - { distribution: 'Ubuntu 26.04', runner: 'ubuntu-26.04', ubuntu_version: '26.04' }
+          - { distribution: 'Arch Linux', runner: 'ubuntu-24.04', ubuntu_version: '' }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - name: Validate prior workflow run ID
+        if: inputs.appimage_smoke_run_id
+        env:
+          APPIMAGE_RUN_ID: ${{ inputs.appimage_smoke_run_id }}
+        run: '[[ "$APPIMAGE_RUN_ID" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -282,30 +338,89 @@ jobs:
         with:
           name: modu-linux-x64-appimage
           path: dist-release
-      - name: Allow WebKit's sandbox to create nested user namespaces
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.appimage_smoke_run_id || github.run_id }}
+          github-token: ${{ inputs.appimage_smoke_run_id && github.token || '' }}
+      - name: Verify the single AppImage artifact
+        working-directory: dist-release
+        run: |
+          shopt -s nullglob
+          images=(*.AppImage)
+          test "${#images[@]}" -eq 1
+          sha256sum --strict --check "${images[0]}.sha256"
+          sha256sum "${images[0]}"
+          chmod +x "${images[0]}"
+      - name: Install Ubuntu desktop runtime and test dependencies
+        if: matrix.ubuntu_version
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bubblewrap xdg-dbus-proxy gtk-update-icon-cache libgtk-3-0t64 \
+            libepoxy0 libsecret-1-0 libsqlite3-0 libasound2t64 libpulse0 libwayland-server0 \
+            libsoup-3.0-0 libavif16 libmanette-0.2-0 libenchant-2-2 libwoff1 \
+            libharfbuzz-icu0 libgcrypt20 libtasn1-6 libjpeg-turbo8 libpng16-16t64 \
+            liblcms2-2 libwebp7 libwebpdemux2 libopenjp2-7 libseccomp2 libgstreamer-plugins-bad1.0-0 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good libgl1-mesa-dri \
+            libegl-mesa0 libgles2 fonts-dejavu-core dbus-daemon xvfb xauth
+      - name: Enable Ubuntu 24.04’s packaged Bubblewrap profile
+        if: matrix.ubuntu_version == '24.04'
+        run: |
+          sudo apt-get install -y --no-install-recommends apparmor-profiles
+          sudo cp -n /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+            /etc/apparmor.d/bwrap-userns-restrict
+          sudo cmp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+            /etc/apparmor.d/bwrap-userns-restrict
+          sudo apparmor_parser --skip-read-cache --replace /etc/apparmor.d/bwrap-userns-restrict
+      - name: Verify EPUB and PDF on native Ubuntu with AppArmor enabled
+        if: matrix.ubuntu_version
+        env:
+          EXPECTED_UBUNTU: ${{ matrix.ubuntu_version }}
+        run: |
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_ID" = "$EXPECTED_UBUNTU"
+          if [[ $(cat /sys/module/apparmor/parameters/enabled) != Y ||
+                $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns) != 1 ]]; then
+            echo "::error::Ubuntu validation requires AppArmor and its default user namespace restrictions"
+            exit 1
+          fi
+          framebuffer_dir=$(mktemp -d)
+          trap 'rm -rf "$framebuffer_dir"' EXIT
+          dbus-run-session -- xvfb-run -a \
+            -s "-screen 0 1280x800x24 -noreset -fbdir $framebuffer_dir" \
+            python3 scripts/release/verify_linux_appimage.py \
+            dist-release/*.AppImage "$framebuffer_dir/Xvfb_screen0"
+      - name: Allow nested user namespaces for the Arch container
+        if: '!matrix.ubuntu_version'
         run: |
           if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-      - name: Verify EPUB and PDF rendering without FUSE
+      - name: Verify EPUB and PDF in Arch Linux
+        if: '!matrix.ubuntu_version'
         run: |
           docker run --rm \
             --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            --security-opt systempaths=unconfined \
             --volume "$PWD/dist-release:/packages:ro" \
             --volume "$PWD/scripts/release/verify_linux_appimage.py:/verify_linux_appimage.py:ro" \
             archlinux:base bash -euc '
               pacman -Syu --noconfirm --needed \
-                gtk3 wpewebkit libepoxy libsecret jsoncpp sqlite \
+                gtk3 libepoxy libsecret sqlite bubblewrap xdg-dbus-proxy \
+                libsoup3 libavif libmanette enchant woff2 harfbuzz-icu libgcrypt libtasn1 \
+                libjpeg-turbo libpng lcms2 libwebp openjpeg2 libseccomp gst-plugins-bad-libs \
                 gstreamer gst-plugins-base gst-plugins-good libpulse alsa-lib \
-                python dbus xorg-server-xvfb xorg-xauth xorg-xwd ttf-dejavu mesa libglvnd
+                python dbus xorg-server-xvfb xorg-xauth ttf-dejavu mesa libglvnd
               useradd --create-home smoke
+              install -d /run/dbus
+              dbus-uuidgen > /etc/machine-id
+              dbus-daemon --system --fork --nopidfile
               cd /home/smoke
-              (
-                cd /packages
-                sha256sum --check ./*.AppImage.sha256
-              )
               install -m 755 /packages/*.AppImage ./Modu.AppImage
-              runuser -u smoke -- dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 /verify_linux_appimage.py ./Modu.AppImage
+              framebuffer_dir=$(runuser -u smoke -- mktemp -d)
+              runuser -u smoke -- dbus-run-session -- xvfb-run -a \
+                -s "-screen 0 1280x800x24 -noreset -fbdir $framebuffer_dir" \
+                python3 /verify_linux_appimage.py ./Modu.AppImage "$framebuffer_dir/Xvfb_screen0"
             '
 
   android:
@@ -452,7 +567,7 @@ jobs:
 
   release:
     if: >-
-      always() && !cancelled() &&
+      always() && !cancelled() && !inputs.appimage_smoke_run_id &&
       (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') &&
       needs.quality.result == 'success' && needs.models.result == 'success' && needs.targets.result == 'success' &&
       (needs.targets.outputs.has_desktop != 'true' || needs.desktop.result == 'success') &&
@@ -484,6 +599,13 @@ jobs:
           expected_tag="v$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
           test "$RELEASE_TAG" = "$expected_tag"
           python3 scripts/release/validate_assets.py dist-release "$RELEASE_TAG" --include-harmony --targets "$RELEASE_TARGETS"
+          installers=()
+          for asset in dist-release/*; do
+            if [[ -f "$asset" && "$asset" != *.sha256 ]]; then
+              installers+=("$asset")
+            fi
+          done
+          test "${#installers[@]}" -gt 0
           if [[ "$REPLACE_RELEASE" == "true" ]]; then
             test "$CREATE_RELEASE_TAG" = "true"
             [[ "$EXPECTED_TAG_COMMIT" =~ ^[0-9a-f]{40}$ ]]
@@ -493,6 +615,7 @@ jobs:
             # errors must never be mistaken for a deleted release.
             gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/modu-releases.json"
             release_exists=$(python3 -c 'import json,os,sys; pages=json.load(open(sys.argv[1])); print("true" if any(r["tag_name"] == os.environ["RELEASE_TAG"] for page in pages for r in page) else "false")' "$RUNNER_TEMP/modu-releases.json")
+            checksum_ids=$(python3 -c 'import json,os,sys; pages=json.load(open(sys.argv[1])); print("\n".join(str(a["id"]) for page in pages for r in page if r["tag_name"] == os.environ["RELEASE_TAG"] for a in r.get("assets", []) if a["name"].endswith(".sha256")))' "$RUNNER_TEMP/modu-releases.json")
             # Hide an existing release while replacing its source and assets.
             # This workflow token does not dispatch another tag-triggered build.
             if [[ "$release_exists" == "true" ]]; then
@@ -502,7 +625,12 @@ jobs:
             if [[ "$release_exists" == "false" ]]; then
               gh release create "$RELEASE_TAG" --verify-tag --draft --title "默读 $RELEASE_TAG · 正式版" --notes-file docs/RELEASE_NOTES.md
             fi
-            gh release upload "$RELEASE_TAG" dist-release/* --clobber
+            gh release upload "$RELEASE_TAG" "${installers[@]}" --clobber
+            while IFS= read -r asset_id; do
+              [[ -n "$asset_id" ]] || continue
+              [[ "$asset_id" =~ ^[1-9][0-9]*$ ]]
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            done <<< "$checksum_ids"
             gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest --target "$RELEASE_COMMIT" --title "默读 $RELEASE_TAG · 正式版" --notes-file docs/RELEASE_NOTES.md
             exit 0
           fi
@@ -516,9 +644,9 @@ jobs:
             fi
           fi
           if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            gh release create "$RELEASE_TAG" dist-release/* --verify-tag --latest --title "默读 $RELEASE_TAG · 正式版" --notes-file docs/RELEASE_NOTES.md
+            gh release create "$RELEASE_TAG" "${installers[@]}" --verify-tag --latest --title "默读 $RELEASE_TAG · 正式版" --notes-file docs/RELEASE_NOTES.md
           else
-            gh release create "$RELEASE_TAG" dist-release/* --verify-tag --prerelease --latest=false --title "默读 $RELEASE_TAG · Beta" --notes-file docs/RELEASE_NOTES.md
+            gh release create "$RELEASE_TAG" "${installers[@]}" --verify-tag --prerelease --latest=false --title "默读 $RELEASE_TAG · Beta" --notes-file docs/RELEASE_NOTES.md
           fi
 
 

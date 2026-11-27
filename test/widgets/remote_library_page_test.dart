@@ -6,6 +6,9 @@ import 'package:modu_reader/widgets/common/container/filled_container.dart';
 
 import 'package:modu_reader/page/home_page/remote_library_page.dart';
 import 'package:modu_reader/page/settings_page/remote_library.dart';
+import 'package:modu_reader/widgets/bookshelf/book_import_picker.dart';
+import 'package:modu_reader/service/remote_library/ftp_connection.dart';
+import 'package:modu_reader/service/remote_library/ftp_library.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/service/remote_library/library_view_options.dart';
 import 'package:dio/dio.dart';
@@ -44,7 +47,8 @@ class _Library extends WebdavLibrary {
     }
     return [
       LibraryEntry(directory.resolve('one.txt'), 'one.txt', false, 10),
-      LibraryEntry(directory.resolve('sub/two.umd'), 'two.umd', false, 10),
+      LibraryEntry(
+          directory.resolve('sub/child/two.umd'), 'two.umd', false, 10),
       LibraryEntry(directory.resolve('three.pdf'), 'three.pdf', false, 10),
     ];
   }
@@ -73,6 +77,30 @@ class _Library extends WebdavLibrary {
     ];
   }
 }
+
+class _FtpLibrary extends FtpLibrary {
+  _FtpLibrary(FtpConnection connection) : super(connection.root);
+
+  Completer<List<LibraryEntry>>? pending;
+  CancelToken? listingToken;
+
+  @override
+  Future<List<LibraryEntry>> list(Uri directory,
+      {CancelToken? cancelToken}) async {
+    listingToken = cancelToken;
+    return pending?.future ??
+        [
+          LibraryEntry(root.resolve('archive/'), 'archive', true, null),
+          LibraryEntry(root.resolve('FTP.epub'), 'FTP.epub', false, 16),
+          LibraryEntry(root.resolve('misc.zip'), 'misc.zip', false, 12),
+        ];
+  }
+}
+
+Finder _sourceItem(RemoteLibrarySource source) => find.byWidgetPredicate(
+    (widget) =>
+        widget is CheckedPopupMenuItem<RemoteLibrarySource> &&
+        widget.value == source);
 
 void main() {
   tearDown(() => AnxToast.fToast.removeQueuedCustomToasts());
@@ -121,7 +149,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(library.scannedDirectory, library.root.resolve('folder/'));
     expect(find.text('Select books to import'), findsOneWidget);
-    expect(find.text('sub/two.umd'), findsOneWidget);
+    expect(find.text('sub/child/two.umd'), findsOneWidget);
+    final picker =
+        tester.widget<BookImportSelection>(find.byType(BookImportSelection));
+    expect(picker.allowCollections, isTrue);
+    expect(
+        {for (final entry in picker.entries) entry.name: entry.collectionName},
+        {'one.txt': null, 'two.umd': 'sub', 'three.pdf': null});
+    final collections = find.widgetWithText(
+        CheckboxListTile, 'Create collections from subfolders');
+    expect(tester.widget<CheckboxListTile>(collections).value, isFalse);
+    await tester.tap(collections);
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(collections).value, isTrue);
     expect(library.downloads, isEmpty);
     await tester.tap(find
         .byKey(ValueKey(library.root.resolve('folder/one.txt').toString())));
@@ -143,7 +183,7 @@ void main() {
     expect(library.downloads.length, 2);
     await tester.pumpAndSettle();
     expect(library.downloads, [
-      library.root.resolve('folder/sub/two.umd'),
+      library.root.resolve('folder/sub/child/two.umd'),
       library.root.resolve('folder/three.pdf')
     ]);
     expect(find.textContaining('Imported 0, skipped 0 duplicates, failed 2.'),
@@ -247,6 +287,88 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('FTP switches independently and shares the file filter',
+      (tester) async {
+    const webdav = LibraryConnection(url: 'https://example.com/books/');
+    const ftp = FtpConnection(address: 'nas.local:2121', directory: '/书架');
+    await LibraryConnectionStore.save(webdav);
+    await FtpConnectionStore.save(ftp);
+
+    Widget page() => ProviderScope(
+            child: MaterialApp(
+                home: RemoteLibraryPage(
+          clientFactory: (connection) => _Library(url: connection.url),
+          ftpClientFactory: (connection) {
+            expect(connection.root, ftp.root);
+            return _FtpLibrary(connection);
+          },
+        )));
+    Future<void> select(RemoteLibrarySource source) async {
+      await tester.tap(find.byTooltip('Library source'));
+      await tester.pumpAndSettle();
+      await tester.tap(_sourceItem(source));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.text('A.epub'), findsOneWidget);
+    await select(RemoteLibrarySource.ftp);
+    expect(find.text('A.epub'), findsNothing);
+    expect(find.text('FTP.epub'), findsOneWidget);
+    expect(find.text('misc.zip'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('library-file-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('EPUB').last);
+    await tester.pumpAndSettle();
+    expect(find.text('FTP.epub'), findsOneWidget);
+    expect(find.text('archive'), findsOneWidget);
+    expect(find.text('misc.zip'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.text('FTP.epub'), findsOneWidget);
+    await select(RemoteLibrarySource.webdav);
+    expect(find.text('A.epub'), findsOneWidget);
+    expect(find.text('FTP.epub'), findsNothing);
+    expect((await LibraryConnectionStore.load())?.root, webdav.root);
+    expect((await FtpConnectionStore.load())?.root, ftp.root);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a late FTP response cannot replace the WebDAV listing',
+      (tester) async {
+    await LibraryConnectionStore.save(
+        const LibraryConnection(url: 'https://example.com/books/'));
+    const ftp = FtpConnection(address: 'nas.local');
+    await FtpConnectionStore.save(ftp);
+    await LibraryViewOptionsStore.saveSource(RemoteLibrarySource.ftp);
+    final pending = Completer<List<LibraryEntry>>();
+    final client = _FtpLibrary(ftp)..pending = pending;
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home: RemoteLibraryPage(
+      clientFactory: (_) => _Library(),
+      ftpClientFactory: (_) => client,
+    ))));
+    await tester.pump();
+    await tester.pump();
+    expect(client.listingToken, isNotNull);
+    await tester.tap(find.byTooltip('Library source'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(_sourceItem(RemoteLibrarySource.webdav));
+    await tester.pumpAndSettle();
+    expect(client.listingToken?.isCancelled, isTrue);
+    pending.complete(
+        [LibraryEntry(ftp.root.resolve('stale.pdf'), 'stale.pdf', false, 1)]);
+    await tester.pumpAndSettle();
+    expect(find.text('A.epub'), findsOneWidget);
+    expect(find.text('stale.pdf'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings save persists the password without enabling sync',
       (tester) async {
     final baselineKeys = (await SharedPreferences.getInstance()).getKeys();
